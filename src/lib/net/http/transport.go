@@ -299,8 +299,12 @@ func send(ctx object.Context, c conn, req *request) (*response, *liveBody, error
 		base = h.HTTPClient()
 	}
 	where := fmt.Sprintf("%s:%d", c.address, c.port)
-	if !ctx.IOAllowed("net/http") {
-		return nil, nil, ctx.Raise(socketError, "Failed to open TCP connection to %s (the host allows no network I/O; run the script with cameo --io=network, or let the program say AllowIO(\"network\"))", where)
+	library := c.library
+	if library == "" {
+		library = "net/http"
+	}
+	if !ctx.IOAllowed(library) {
+		return nil, nil, ctx.Raise(socketError, "Failed to open TCP connection to %s (the host allows no network I/O; run the script with cameo --io=network, or let the program say AllowIO(\"network\") or AllowIO(%q))", where, library)
 	}
 	if base == nil {
 		return nil, nil, ctx.Raise(socketError, "Failed to open TCP connection to %s (the program has no network access: its host gave it no HTTP client)", where)
@@ -861,4 +865,75 @@ func (quietContext) State(name string, init func() any) any { return init() }
 // without the import.
 func protogenNumber(name string, taken func(int64) bool) int64 {
 	return protogen.FieldNumber(name, taken)
+}
+
+// Request is one request another library sends through this library's
+// transport with Do: the method, the URL, the header fields in order,
+// and the body, nil for none.
+type Request struct {
+	Method  string
+	URL     string
+	Headers [][2]string
+	Body    *string
+}
+
+// Reply is what Do read back: the status, its message, the header fields
+// by lower-case name with their values joined by ", ", and the body,
+// inflated when it came compressed.
+type Reply struct {
+	Status  int
+	Message string
+	Headers [][2]string
+	Body    []byte
+}
+
+// Do sends r for library, another library that reaches the network
+// through this one's transport, as simple/http does: the request needs
+// library allowed (AllowIO("network") or AllowIO(library)), not net/http,
+// and the host's client. It raises what net/http raises for a failure.
+func Do(ctx object.Context, library string, r Request) (Reply, error) {
+	u, err := neturl.Parse(r.URL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return Reply{}, ctx.Raise(object.ArgumentError, "not an http(s) URL: %s", r.URL)
+	}
+	var port *int64
+	if p := u.Port(); p != "" {
+		n, _ := strconv.ParseInt(p, 10, 64)
+		port = &n
+	}
+	c := newConn(u.Hostname(), port, u.Scheme == "https")
+	c.library = library
+	path := u.RequestURI()
+	req := newRequest(genericRequestClass, strings.ToUpper(r.Method), path, nil)
+	req.reqBody = r.Body != nil
+	req.resBody = req.method != "HEAD"
+	req.decode = req.resBody
+	req.headers.Set("host", hostHeader(c))
+	for _, h := range r.Headers {
+		if strings.EqualFold(h[0], "accept-encoding") {
+			req.decode = false
+		}
+		if _, err := checkCRLF(ctx, h[1]); err != nil {
+			return Reply{}, err
+		}
+		req.headers.Set(h[0], h[1])
+	}
+	if r.Body != nil {
+		req.body = utf8String(*r.Body)
+	}
+	res, live, err := send(ctx, c, req)
+	if err != nil {
+		return Reply{}, err
+	}
+	data, err := live.readAll()
+	if err != nil {
+		return Reply{}, raise(ctx, err, c, live.timer)
+	}
+	res.withLive(live)
+	out := Reply{Status: res.code, Message: res.message, Body: data}
+	for _, name := range res.headers.names {
+		v, _ := res.headers.Get(name)
+		out.Headers = append(out.Headers, [2]string{name, v})
+	}
+	return out, nil
 }

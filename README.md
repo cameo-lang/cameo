@@ -110,6 +110,8 @@ go run ./examples/ex1 mine.cameo     # the same class, in a script of your own
 The other programs under `examples/` each show one thing:
 [io](examples/io) gives a script a file system,
 [pause](examples/pause) stops a run and continues it from its bytes,
+[todos](examples/todos) runs a script that talks to a JSON API with
+Simple::HTTP, a library written in cameo,
 [webfetch](examples/webfetch) fetches web pages for a script, and
 [grpc](examples/grpc) calls a public gRPC service.
 

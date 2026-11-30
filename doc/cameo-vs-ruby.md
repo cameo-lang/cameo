@@ -169,6 +169,18 @@ those are bugs.
   - `Net::BufferedIO` reads the IO it is made with once, and is a handle
     as `StringIO` is: what one holder reads, the next does not.
   - `body_exist?` gives no warning: cameo has no `$VERBOSE`.
+  `simple/http` is the [simple-http](https://github.com/radiospiel/simple-http)
+  gem, written in cameo: `Simple::HTTP` with JSON in and out, a base URL,
+  default headers and parameters, redirections followed, and errors for a
+  status that is not 2xx. What differs from the gem: a client is a value,
+  so `http.base_url = url` binds a changed copy; `get!`, `post!` and kin
+  are `checked_get`, `checked_post` and kin, since cameo reads a trailing
+  `!` as a method that changes its receiver; `content(into: :struct)`
+  gives the Hash, as cameo has no `Struct`; caching and the logger are
+  left out. A 307 or 308 resends the request, and credentials go only to
+  the origin a call started at. It sends through net/http's transport
+  under a permission of its own: `AllowIO("simple/http")` allows any
+  request Simple::HTTP makes and keeps `net/http` closed.
 - **Output**: `puts`, `print`, `p`, `pp`, `warn`.
 
 ## Different in cameo

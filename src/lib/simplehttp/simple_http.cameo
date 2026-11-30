@@ -1,0 +1,273 @@
+# Simple::HTTP: a really simple HTTP client, the simple-http gem
+# (github.com/radiospiel/simple-http) written in cameo.
+#
+#   require "simple/http"
+#   http = Simple::HTTP.new(base_url: "https://api.example.com")
+#   http.get("/users/1")                 # a Response
+#   http.checked_get("/users/1")         # its content: JSON parsed, or the body
+#   http.checked_post("/users", {name: "Ada"})  # a Hash or an Array goes as JSON
+#
+# A client is a value, as every value is: a setting is a changed copy,
+# which `http.base_url = url` binds, as `http = http.with(...)` does.
+# checked_get, checked_post and the other checked verbs raise a
+# Simple::HTTP::StatusError for a status that is not 2xx; the plain verbs
+# return the response whatever its status. They are the gem's get!,
+# post! and kin: cameo keeps a trailing ! for a method that changes its
+# receiver. Redirections are followed, up to ten.
+#
+# The requests go through net/http's transport, Cameo::SimpleHTTP, under
+# the library's own permission: the program allows simple/http
+# (AllowIO("simple/http")) or the whole network (AllowIO("network"),
+# cameo --io=network). simple/http alone lets a script make any request
+# Simple::HTTP makes, to any URL; what stays closed is net/http, its
+# classes and its lower layer: proxies, TLS settings, bodies in pieces.
+require "json"
+require "base64"
+
+module Simple
+  class HTTP
+    VERSION = "0.4.0"
+
+    # The verbs whose request carries a body; a Hash or an Array body is
+    # sent as JSON when no Content-Type says otherwise.
+    BODY_VERBS = ["POST", "PUT", "PATCH"]
+
+    # The successful statuses: a checked verb returns content for these.
+    SUCCESSFUL = 200..299
+
+    # The redirections followed; 307 and 308 keep the method and the body,
+    # the others become a GET without one.
+    REDIRECTIONS = [301, 302, 303, 307, 308]
+
+    # The base URL a relative url is joined to.
+    string :base_url
+    # When set, the default, a redirection is followed.
+    bool :follows_redirections, default: true
+    # Headers sent with every request, and parameters added to every URL.
+    map :default_headers, key: :string, value: :string
+    map :default_params, key: :string, value: :string
+    # [user, password]: Basic authorization for every request.
+    list :basic_auth, of: :string
+    # How many redirections a request follows before it raises.
+    int :max_redirections, default: 10
+
+    class Request
+      string :verb
+      string :url
+      string :body
+      map :headers, key: :string, value: :string
+      # origin is where the call started, "https://host:443": credentials
+      # go there only, not to a host a redirection points at.
+      string :origin
+
+      # build makes the request a call sends: a Hash or an Array body of a
+      # verb that carries one goes as JSON, unless the headers name a
+      # Content-Type.
+      def self.build(verb:, url:, body: nil, headers: {}, origin: nil)
+        headers = headers.to_h { |k, v| [k.to_s, v.to_s] }
+        if BODY_VERBS.include?(verb) && !headers.keys.any? { |k| k.downcase == "content-type" }
+          if body.is_a?(Hash) || body.is_a?(Array)
+            headers = headers.merge("Content-Type" => "application/json")
+            body = JSON.generate(body)
+          end
+        end
+        body = body.to_s unless body.nil?
+        new(verb: verb, url: url, body: body, headers: headers, origin: origin || HTTP.origin_of(url))
+      end
+
+      # The request as a log line names it, a password in its URL scrubbed.
+      def to_s
+        "#{verb} #{url.sub(%r{//([^:/@]*):[^@]*@}, '//\\1:xxxxxx@')}"
+      end
+    end
+
+    class Response
+      attr :request, type: "Simple::HTTP::Request"
+      int :status
+      string :message
+      map :headers, key: :string, value: :string
+      string :body
+
+      # The media type of the body, "text/plain" of "text/plain;
+      # charset=utf-8", nil without a Content-Type.
+      def media_type
+        type = headers["content-type"]
+        type && type.split(/\s*[;,]\s*/, 2).first.downcase
+      end
+
+      def bytes
+        body ? body.bytesize : 0
+      end
+
+      def to_s
+        "#{status} #{message.sub(/\s+\z/, "")} (#{bytes} byte)"
+      end
+
+      # content is the body, parsed when it is JSON; into: a class makes
+      # an instance of each record of it, into: :struct leaves the Hash.
+      def content(into: nil)
+        parsed = media_type == "application/json" && body && !body.empty? ? JSON.parse(body) : body
+        return parsed if into.nil? || into == :struct
+        convert = ->(rec) { into.new(**rec.to_h { |k, v| [k.to_sym, v] }) }
+        parsed.is_a?(Array) ? parsed.map(&convert) : convert.(parsed)
+      end
+
+      def success?
+        SUCCESSFUL.include?(status)
+      end
+
+      # check raises the StatusError of a status that is not 2xx, and
+      # returns the response otherwise.
+      def check
+        return self if success?
+        raise StatusError.for(self)
+      end
+
+      def checked_content(into: nil)
+        check.content(into: into)
+      end
+    end
+
+    class Error < RuntimeError
+      attr :response, type: "Simple::HTTP::Response"
+
+      # initialize(response, note = nil): the message names the request
+      # and the status, and the note after them.
+      def initialize(response, note = nil)
+        text = "#{response.request.verb} #{response.request.url} ##{response.status} #{response.message}"
+        super(note ? "#{text}: #{note}" : text)
+        self.response = response
+      end
+
+      def status
+        response.status
+      end
+
+      def request
+        response.request
+      end
+
+      def verb
+        request.verb
+      end
+    end
+
+    class StatusError < Error
+      # for is the error of a response's status: 4xx and 5xx their own.
+      def self.for(response)
+        case response.status
+        when 400..499 then Status4XXError.new(response)
+        when 500..599 then Status5XXError.new(response)
+        else StatusError.new(response)
+        end
+      end
+    end
+
+    class Status4XXError < StatusError
+    end
+
+    class Status5XXError < StatusError
+    end
+
+    class TooManyRedirections < Error
+      def initialize(response)
+        super(response, "too many redirections (latest to #{response.headers["location"]})")
+      end
+
+      def location
+        response.headers["location"]
+      end
+    end
+
+    # build_url joins base and the string arguments as paths and adds the
+    # Hash arguments as the query; an empty or nil value is left out.
+    def self.build_url(base, *args)
+      options = args.select { |a| a.is_a?(Hash) }.reduce({}) { |all, h| all.merge(h) }
+      parts = args.reject { |a| a.is_a?(Hash) }
+      url = parts.reduce(base) { |u, part| join(u, part.to_s) }
+      query = options.reject { |_, v| v.nil? || v == "" }
+                     .map { |k, v| "#{k}=#{URI.encode_www_form_component(v.to_s)}" }.join("&")
+      return url if query.empty?
+      url + (url.include?("?") ? "&" : "?") + query
+    end
+
+    # origin_of is a URL's scheme, host and port: "https://host:443".
+    def self.origin_of(url)
+      u = URI(url)
+      "#{u.scheme}://#{u.host}:#{u.port}"
+    end
+
+    # unescape is the percent-decoding of a URL's user or password, which
+    # leaves a + as it is.
+    def self.unescape(s)
+      s.gsub(/%[0-9A-Fa-f]{2}/) { |m| m[1, 2].to_i(16).chr }
+    end
+
+    # join is base and path with one slash between them.
+    def self.join(base, path)
+      return path if base.nil? || base.empty?
+      base.sub(%r{/+\z}, "") + "/" + path.sub(%r{\A/+}, "")
+    end
+
+    def head(url, headers = {}) = perform_request("HEAD", url, nil, headers)
+    def get(url, headers = {}) = perform_request("GET", url, nil, headers)
+    def options(url, headers = {}) = perform_request("OPTIONS", url, nil, headers)
+    def post(url, body = nil, headers = {}) = perform_request("POST", url, body, headers)
+    def put(url, body = nil, headers = {}) = perform_request("PUT", url, body, headers)
+    def patch(url, body = nil, headers = {}) = perform_request("PATCH", url, body, headers)
+    def delete(url, headers = {}) = perform_request("DELETE", url, nil, headers)
+
+    # The checked verbs return the content of a 2xx response and raise a
+    # StatusError for any other; checked_head returns the response.
+    def checked_head(url, headers = {}) = head(url, headers).check
+    def checked_get(url, headers = {}, into: nil) = get(url, headers).checked_content(into: into)
+    def checked_options(url, headers = {}, into: nil) = options(url, headers).checked_content(into: into)
+    def checked_post(url, body = nil, headers = {}, into: nil) = post(url, body, headers).checked_content(into: into)
+    def checked_put(url, body = nil, headers = {}, into: nil) = put(url, body, headers).checked_content(into: into)
+    def checked_patch(url, body = nil, headers = {}, into: nil) = patch(url, body, headers).checked_content(into: into)
+    def checked_delete(url, headers = {}, into: nil) = delete(url, headers).checked_content(into: into)
+
+    # perform_request sends verb to url, joined to the base URL unless it
+    # is absolute, with the default headers and parameters, and follows
+    # what redirects it.
+    def perform_request(verb, url, body, headers)
+      url = HTTP.join(base_url, url) unless url =~ /\Ahttps?:/
+      raise ArgumentError, "not an http(s) URL: #{url}" unless url =~ /\Ahttps?:/
+      url = HTTP.build_url(url, default_params) unless default_params.empty?
+      request = Request.build(verb: verb, url: url, body: body, headers: default_headers.merge(headers.to_h { |k, v| [k.to_s, v.to_s] }))
+      follow(request, max_redirections)
+    end
+
+    # follow sends request and, while follows_redirections, what each
+    # redirection asks for, up to left of them: the same request for a 307
+    # or a 308, a GET without a body otherwise, with the same headers. A
+    # 3xx without a Location, such as a 304, is the response.
+    def follow(request, left)
+      response = execute(request)
+      location = response.headers["location"]
+      return response unless follows_redirections && location && REDIRECTIONS.include?(response.status)
+      raise TooManyRedirections.new(response) if left <= 0
+      url = URI.join(request.url, location).to_s
+      keep = [307, 308].include?(response.status)
+      headers = keep ? request.headers : request.headers.reject { |k, _| ["content-type", "content-length"].include?(k.downcase) }
+      follow(request.with(verb: keep ? request.verb : "GET", url: url, body: keep ? request.body : nil, headers: headers), left - 1)
+    end
+
+    # execute sends one request and reads its response. The credentials,
+    # basic_auth's or the URL's, and an Authorization header go only to
+    # the origin the call started at.
+    def execute(request)
+      uri = URI(request.url)
+      headers = request.headers
+      if HTTP.origin_of(request.url) == request.origin
+        user, password = basic_auth.size == 2 ? basic_auth : [uri.user && HTTP.unescape(uri.user), HTTP.unescape(uri.password.to_s)]
+        headers = headers.merge("Authorization" => "Basic #{Base64.strict_encode64("#{user}:#{password}")}") if user
+      else
+        headers = headers.reject { |k, _| k.downcase == "authorization" }
+      end
+      status, message, res_headers, body = Cameo::SimpleHTTP.request(request.verb, request.url, headers, request.body)
+      body = nil if request.verb == "OPTIONS"
+      Response.new(request: request, status: status, message: message, headers: res_headers, body: body)
+    end
+  end
+end

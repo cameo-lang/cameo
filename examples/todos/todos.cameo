@@ -1,0 +1,43 @@
+# todos: a client of a small JSON API, written with Simple::HTTP.
+#
+# The API is the host's (main.go): it serves /todos on loopback, and the
+# program allows the script simple/http and gives it an HTTP client. The
+# script makes typed records of what the API returns, never changes a
+# value in place, and fetches several todos at once with async.
+require "simple/http"
+include Cameo
+
+class Todo
+  int :id
+  string :title
+  bool :done, default: false
+
+  def to_s = "#{done ? "[x]" : "[ ]"} ##{id} #{title}"
+end
+
+# A client is a value: each setting is a changed copy, which = binds.
+api = Simple::HTTP.new(base_url: ARGV.first)
+api.default_headers = {"Accept" => "application/json"}
+
+# Hashes go out as JSON, and JSON comes back as a Todo.
+todos = ["write the client", "serve the API", "ship it"].map do |title|
+  api.checked_post("/todos", {title: title}, into: Todo)
+end
+puts todos
+
+done = api.checked_patch("/todos/#{todos[1].id}", {done: true}, into: Todo)
+puts "done: #{done}"
+
+# Every GET is in flight at once; await collects them in order.
+fetched = await todos.map { |todo| async api, :checked_get, "/todos/#{todo.id}" }
+puts fetched.map { |h| Todo.new(id: h["id"], title: h["title"], done: h["done"]) }
+
+# A status that is not 2xx raises, with the response on the error.
+begin
+  api.checked_get("/todos/99")
+rescue Simple::HTTP::Status4XXError => e
+  puts "#{e.status}: #{e.response.content["error"]}"
+end
+
+open = api.checked_get("/todos", {}, into: Todo).reject(&:done)
+puts "open: #{open.map(&:title).join(", ")}"

@@ -24,7 +24,9 @@ p File.basename("/home/ada/notes.txt")      # a path is only a string
   a Go program says `prog.AllowIO("network")`, or `AllowIO("net/http")`
   for that library alone, and gives it a client with
   `prog.HTTPClient(client)`: both are needed. Without the first, `Net` is
-  not defined and the require raises `LoadError`.
+  not defined and the require raises `LoadError`. `AllowIO("simple/http")`
+  allows only Simple::HTTP, the small JSON client, through the same
+  transport.
 - Anything else a script reaches, a database, a model, is a
   module of Go functions the host gives it (topic `embedding`). Such a
   function usually returns a promise: `page = await Web.fetch(url)`.

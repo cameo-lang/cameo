@@ -12,6 +12,10 @@ These are built in; `require` returns true and they follow Ruby 3.4.1:
 Any other `require` raises `LoadError`, as do `require_relative` and
 `load`: a script is one file.
 
+- `simple/http` is the short way to an HTTP API: `Simple::HTTP.new(base_url:
+  url).checked_get("/path")` returns the content, JSON parsed, and raises
+  for a status that is not 2xx; a Hash body goes as JSON. A host may
+  allow it (`AllowIO("simple/http")`) without allowing `net/http`.
 - `net/http` is there only once required, and `require "net/http"`
   raises `LoadError` unless the host allows network I/O; a request also
   needs the HTTP client the host gives, and raises `SocketError` without
