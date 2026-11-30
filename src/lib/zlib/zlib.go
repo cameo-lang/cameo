@@ -350,3 +350,7 @@ func gunzipBytes(data []byte) ([]byte, error) {
 	}
 	return out, nil
 }
+
+// DataError is Zlib::DataError, which net/http raises for a body that
+// does not inflate.
+func DataError() *object.Class { return dataError }

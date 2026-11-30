@@ -12,8 +12,11 @@ These are built in; `require` returns true and they follow Ruby 3.4.1:
 Any other `require` raises `LoadError`, as do `require_relative` and
 `load`: a script is one file.
 
-- `net/http` reaches the network only through a client the Go host
-  gives the program; without one, `require "net/http"` raises.
+- `net/http` is there only once required, and `require "net/http"`
+  raises `LoadError` unless the host allows network I/O; a request also
+  needs the HTTP client the host gives, and raises `SocketError` without
+  one. A connection, a request and a response are values: a setter
+  that is not an assignment returns the copy (`req = req.basic_auth(u, p)`).
 - `StringIO`, `StringScanner` and `Logger` are handles: a value whose
   calls advance the thing it names, which every holder sees, and which
   cannot be copied, passed to `async` or stored in a field.

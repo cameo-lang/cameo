@@ -314,6 +314,16 @@ func (in *Interp) require(name object.Value) (object.Value, error) {
 	if !builtin && !written {
 		return object.Value{}, in.raise(object.LoadError, 0, "%s", codes.Link("cannot load such file -- "+s, "req"))
 	}
+	// A library that does I/O loads only where the program allows it, by
+	// its kind or by its name: net/http needs AllowIO("network") or
+	// AllowIO("net/http").
+	allowed := s
+	if name := lib.IONames[s]; name != "" {
+		allowed = name
+	}
+	if kind := lib.IOKinds[s]; kind != "" && !in.IOAllowed(allowed) {
+		return object.Value{}, in.raise(object.LoadError, 0, "cannot load such file -- %s: the host allows no %s I/O; run the script with cameo --io=%s, or let the program say AllowIO(%q) or AllowIO(%q)", s, kind, kind, kind, allowed)
+	}
 	if in.loaded[s] {
 		return object.False, nil
 	}
@@ -327,6 +337,33 @@ func (in *Interp) require(name object.Value) (object.Value, error) {
 	in.loaded[s] = true
 	for _, lib := range also {
 		in.loaded[lib] = true
+	}
+	// A library that is there only once required defines its constants
+	// in this program now. An async call shares its program's constants
+	// with the other calls, and cannot add to them: a library its program
+	// has not required is refused there.
+	defined := map[string]object.Value{}
+	for _, name := range append([]string{s}, also...) {
+		if defines := lib.Defines[name]; defines != nil {
+			for k, v := range defines() {
+				if _, ok := in.consts[k]; !ok {
+					defined[k] = v
+				}
+			}
+		}
+	}
+	if len(defined) > 0 {
+		if in.isWorker {
+			delete(in.loaded, s)
+			for _, l := range also {
+				delete(in.loaded, l)
+			}
+			return object.Value{}, in.raise(object.LoadError, 0, "cannot load %s from an async call: require it at the top level", s)
+		}
+		for k, v := range defined {
+			in.consts[k] = v
+		}
+		in.changedTop()
 	}
 	if written {
 		// A library written in cameo runs at the top level of the script,

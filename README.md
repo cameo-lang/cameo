@@ -22,8 +22,11 @@ written in pure Go runs it, inside your Go program.
   make a new one, or a changed copy with `with`.
 - **No I/O by default.** A script cannot reach files, the network or
   processes. The Go program that runs it can allow some kinds of I/O, or give
-  it Go functions to call. All of cameo's I/O is in the package `cameoio`: an
-  interpreter without it has none.
+  it Go functions to call. The machine's files and streams are in the package
+  `cameoio`: an interpreter without it has none. `net/http` is not there at
+  all until a script requires it, and the require fails unless the program
+  allows network I/O; its requests go through the HTTP client the program
+  gives it.
 - **Embedding in Go uses protobuf.** Add the interpreter package, optionally
   add `cameoio` and your own classes, and load scripts. Every instance is a
   protobuf message, so values cross between your Go program, the script and

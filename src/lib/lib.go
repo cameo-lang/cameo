@@ -23,6 +23,7 @@ import (
 	"github.com/cameo-lang/cameo/src/lib/marshal"
 	"github.com/cameo-lang/cameo/src/lib/matrix"
 	"github.com/cameo-lang/cameo/src/lib/minispec"
+	nethttp "github.com/cameo-lang/cameo/src/lib/net/http"
 	"github.com/cameo-lang/cameo/src/lib/optparse"
 	"github.com/cameo-lang/cameo/src/lib/pathname"
 	"github.com/cameo-lang/cameo/src/lib/prime"
@@ -70,6 +71,9 @@ var Libraries = map[string][]string{
 	"marshal":         nil,
 	"matrix":          nil,
 	"minispec":        nil,
+	"net/http":        {"net/protocol"},
+	"net/https":       {"net/http", "net/protocol"},
+	"net/protocol":    nil,
 	// openssl is accepted for the OpenSSL::HMAC and OpenSSL::Digest names
 	// digest defines; a script written for openssl begins with it.
 	"openssl":                     {"digest"},
@@ -94,7 +98,24 @@ var Libraries = map[string][]string{
 // network, file or popen. Such a library acts only in a program that
 // allowed its kind, or it by name, through cameo.Program.AllowIO; nothing
 // is allowed unless the program says so.
-var IOKinds = map[string]string{}
+// Defines are the top-level constants a library defines in the program
+// that requires it, and in no other, by the library's name: a library
+// that is not there until a script asks for it.
+var Defines = map[string]func() map[string]object.Value{
+	"net/http": nethttp.Consts,
+}
+
+// IONames are the libraries allowed under another's name: net/https is
+// net/http, so AllowIO("net/http") allows both, and a require and a
+// request ask the same question.
+var IONames = map[string]string{
+	"net/https": "net/http",
+}
+
+var IOKinds = map[string]string{
+	"net/http":  "network",
+	"net/https": "network",
+}
 
 // Sources are the libraries written in cameo, by the name require
 // accepts: the source of each, which a library's Go package embeds and
@@ -134,6 +155,7 @@ func Install() {
 	json.Install()
 	logger.Install()
 	marshal.Install()
+	nethttp.Install()
 	pathname.Install()
 	time.Install()
 	minispec.Install()

@@ -1305,6 +1305,7 @@ re-opened by accident:
     `IPAddr`, a `BigDecimal` and a `Matrix` are Hash keys. A library whose
     purpose is a cursor, a buffer or a sink (`StringIO`, `StringScanner`,
     `Logger`, `CSV.new`) is a handle, as `Random` is.
-  - The libraries that do I/O come last: `resolv`, `net/http` and
-    `open-uri` reach the network only through what the Go host gives the
-    program, so an embedding program decides whether a script may.
+  - The libraries that do I/O come last: `net/http`, and `resolv` and
+    `open-uri` still to come, reach the network only when the Go host
+    allows network I/O and gives the program what it reaches it through,
+    so an embedding program decides whether a script may.

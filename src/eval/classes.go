@@ -1,6 +1,8 @@
 package eval
 
 import (
+	"fmt"
+	"github.com/cameo-lang/cameo/src/lib"
 	"strings"
 
 	"github.com/cameo-lang/cameo/src/codes"
@@ -101,6 +103,12 @@ func (in *Interp) lookupConst(name string, fr *Frame, line int) (object.Value, e
 // uninitialized makes the NameError for a constant scope lacks, which
 // the message names as shown.
 func uninitialized(scope *object.Class, name, shown string, line int) error {
+	// A constant of a library that is there only once required says so.
+	for library, defines := range lib.Defines {
+		if _, ok := defines()[name]; ok && scope == object.ObjectClass {
+			shown += fmt.Sprintf(": require %q first", library)
+		}
+	}
 	return &object.Exception{Cls: object.NameError, Line: line, Message: codes.Link("uninitialized constant "+shown, constantCode(shown)),
 		Attrs: map[string]object.Value{"name": object.Symbol(name), "receiver": object.ClassValue(scope)}}
 }
