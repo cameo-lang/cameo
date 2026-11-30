@@ -232,6 +232,9 @@ type conn struct {
 	// extra is what a Net::HTTP keeps beside its fields, on the
 	// instance's Message: the settings that are not a field's scalar.
 	extra connExtra
+	// library is the library whose permission a request needs: net/http,
+	// or the library that sends through it with Do.
+	library string
 }
 
 // connExtra are a connection's proxy, TLS and socket settings, and the

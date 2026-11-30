@@ -29,6 +29,7 @@ import (
 	"github.com/cameo-lang/cameo/src/lib/prime"
 	"github.com/cameo-lang/cameo/src/lib/securerandom"
 	"github.com/cameo-lang/cameo/src/lib/shellwords"
+	"github.com/cameo-lang/cameo/src/lib/simplehttp"
 	"github.com/cameo-lang/cameo/src/lib/singleton"
 	"github.com/cameo-lang/cameo/src/lib/stringio"
 	"github.com/cameo-lang/cameo/src/lib/strscan"
@@ -113,8 +114,9 @@ var IONames = map[string]string{
 }
 
 var IOKinds = map[string]string{
-	"net/http":  "network",
-	"net/https": "network",
+	"net/http":    "network",
+	"net/https":   "network",
+	"simple/http": "network",
 }
 
 // Sources are the libraries written in cameo, by the name require
@@ -129,6 +131,9 @@ var Sources = map[string]string{
 	"abbrev":     abbrev.Source,
 	"shellwords": shellwords.Source,
 	"tsort":      tsort.Source,
+	// simple/http is the simple-http gem, written in cameo; it sends
+	// through net/http's transport under a permission of its own.
+	"simple/http": simplehttp.Source,
 }
 
 // TopLevel are the modules a library includes at the top level of the
@@ -156,6 +161,7 @@ func Install() {
 	logger.Install()
 	marshal.Install()
 	nethttp.Install()
+	simplehttp.Install()
 	pathname.Install()
 	time.Install()
 	minispec.Install()
