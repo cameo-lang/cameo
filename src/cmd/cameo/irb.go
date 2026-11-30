@@ -133,6 +133,7 @@ func loadIRB(path string, allowIO []string, stdout, stderr io.Writer) (prog *cam
 		return nil, 1, false
 	}
 	prog.AllowIO(allowIO...)
+	prog.HTTPClient(networkClient)
 	if path != "" {
 		if err := prog.Run(); err != nil {
 			// The script's exit ends the session with its status, as
@@ -166,6 +167,7 @@ func debugScript(path string, allowIO []string, pause bool, stdin io.Reader, std
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
+	prog.HTTPClient(networkClient)
 	prog.Debug(stdin, stdout)
 	return runProgram(prog, allowIO, pause, stderr)
 }

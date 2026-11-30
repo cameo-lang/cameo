@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"github.com/cameo-lang/cameo/src/str"
 	"math/big"
+	"net/http"
 	"reflect"
 	"slices"
 	"sort"
@@ -171,6 +172,14 @@ const TailFramesKept = eval.TailFramesKept
 func (p *Program) Terminal(e *readline.Editor) {
 	p.in.State(readline.StateName, func() any { return e })
 }
+
+// HTTPClient gives the program the client its network libraries send
+// their requests with. A script reaches the network only where the
+// program also allows it (AllowIO("network"), or a library by its name):
+// without that, require "net/http" raises LoadError; without a client, a
+// request raises SocketError. Redirects are not followed, as Ruby's
+// Net::HTTP does not follow them, whatever client.CheckRedirect says.
+func (p *Program) HTTPClient(client *http.Client) { p.in.SetHTTPClient(client) }
 
 // File is the script's path, as Load was given it.
 func (p *Program) File() string { return p.file }

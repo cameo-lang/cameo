@@ -20,7 +20,12 @@ p File.basename("/home/ada/notes.txt")      # a path is only a string
   `cameoio.New(fsys, dir, stdin, stdout, stderr)` shares an afero file
   system, `cameoio.DefaultEnv()` the machine's own, and
   `cameoio.Streams(stdout, stderr)` none.
-- Anything else a script reaches, the network, a database, a model, is a
+- `cameo --io=network script.cameo` lets a script `require "net/http"`;
+  a Go program says `prog.AllowIO("network")`, or `AllowIO("net/http")`
+  for that library alone, and gives it a client with
+  `prog.HTTPClient(client)`: both are needed. Without the first, `Net` is
+  not defined and the require raises `LoadError`.
+- Anything else a script reaches, a database, a model, is a
   module of Go functions the host gives it (topic `embedding`). Such a
   function usually returns a promise: `page = await Web.fetch(url)`.
 

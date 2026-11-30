@@ -532,6 +532,7 @@ func (in *Interp) worker() *Interp {
 	top := in.snapshot()
 	w := &Interp{
 		IgnoreMutationErrors: in.IgnoreMutationErrors,
+		httpClient:           in.httpClient,
 		stdout:               in.stdout,
 		stderr:               in.stderr,
 		outMu:                in.outMu,

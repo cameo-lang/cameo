@@ -135,6 +135,40 @@ those are bugs.
   readers, `format`, `to_a`, `to_h`, arithmetic and `add`. The times are
   read inside the script, so the interpreter's start is not in them; the
   CPU times are the whole process's, the work of `async` calls included.
+  `net/http` (with `net/https` and `net/protocol`) is Ruby 3.4's
+  net-http 0.6.0 as a script calls it, over the `*http.Client` its Go
+  host gives the program (`Program.HTTPClient`). It is not there until a
+  script requires it: `Net` is undefined before, and `require "net/http"`
+  raises `LoadError` in a program that allows no network I/O (`cameo
+  --io=network`, `AllowIO("network")`, or `AllowIO("net/http")` for the
+  library alone). Without a client a request raises `SocketError`. The
+  `cameo` command gives every script a client. What differs:
+  - A connection, a request and a response are values. `http.use_ssl =
+    true` and `req["Accept"] = "x"` rebind the variable to the changed
+    copy; a setter that is not an assignment returns the copy for the
+    script to bind: `req = req.basic_auth(u, p)`, `req =
+    req.set_form(params)`, `http = http.set_debug_output($stderr)`.
+  - A body is a UTF-8 String when its bytes are UTF-8 and binary when
+    not, where Ruby's is binary until `response_body_encoding` says
+    otherwise; `response_body_encoding=` and `body_encoding=` take
+    UTF-8, US-ASCII and ASCII-8BIT, the encodings cameo's strings have,
+    and refuse another with an `ArgumentError`.
+  - A body read with a block (`read_body { |chunk| }`, `get { |segment| }`)
+    leaves the response with a nil body, where Ruby's holds a
+    `Net::ReadAdapter`.
+  - The host's client sends the requests. Redirects are not followed, as
+    in Ruby. A proxy, `verify_mode = VERIFY_NONE`, `verify_hostname =
+    false`, `min_version`, `ca_file`, `local_host` and `ipaddr` need a
+    transport of the connection's own, which cameo makes from the host's
+    when that is an `*http.Transport` and refuses otherwise; `ca_file`
+    and `ca_path` are read with file I/O allowed. With `p_addr` `:ENV`,
+    the default, the environment's proxy is the host client's business:
+    `proxy?` says false. `cert`, `key`, `cert_store`, `ciphers`,
+    `verify_callback` and the other OpenSSL objects are kept and read
+    back, not applied; `peer_cert` is nil.
+  - `Net::BufferedIO` reads the IO it is made with once, and is a handle
+    as `StringIO` is: what one holder reads, the next does not.
+  - `body_exist?` gives no warning: cameo has no `$VERBOSE`.
 - **Output**: `puts`, `print`, `p`, `pp`, `warn`.
 
 ## Different in cameo
