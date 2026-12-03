@@ -599,6 +599,25 @@ func renderElem(ctx object.Context, v object.Value, inspect bool) (string, error
 // Install defines Matrix, Vector and their errors. lib.Install calls it
 // once.
 func Install() {
+	list := object.FieldKinds{object.KindList}
+	rows := object.HasFields(list, object.FieldKinds{object.KindInt})
+	// Every row of a Matrix is a list of as many elements as it has
+	// columns.
+	object.ByFields(func(v object.Value) bool {
+		if !rows(v) {
+			return false
+		}
+		f := v.Instance().Fields
+		cols := f[fCols].Int()
+		for _, row := range f[fRows].List().Elems {
+			if l, ok := row.AsList(); !ok || int64(len(l.Elems)) != cols {
+				return false
+			}
+		}
+		return cols >= 0
+	}, matrixClass)
+	object.ByFields(object.HasFields(list), vectorClass)
+	object.ByFields(object.HasFields(nil), scalarClass)
 	object.DefineNative("Matrix", object.ClassValue(matrixClass))
 	object.DefineNative("Vector", object.ClassValue(vectorClass))
 	object.DefineNative("ExceptionForMatrix", object.ClassValue(errorsMod))

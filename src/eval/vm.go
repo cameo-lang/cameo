@@ -652,7 +652,11 @@ func (m *machine) constant(c *cameopb.Code) (object.Value, error) {
 func (m *machine) callArgs(c *cameopb.Code, i int) ([]object.Value, *object.Map) {
 	var kw *object.Map
 	if has(c, cameopb.Flag_FLAG_KW) {
-		kw = m.pop().Map()
+		// As in Ruby, a call that splats an empty Hash alone passes no
+		// keywords: not an empty Hash as one more argument.
+		if kw = m.pop().Map(); len(kw.Keys()) == 0 {
+			kw = nil
+		}
 	}
 	if has(c, cameopb.Flag_FLAG_ARGV) {
 		return m.pop().List().Elems, kw

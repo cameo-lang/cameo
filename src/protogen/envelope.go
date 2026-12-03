@@ -194,7 +194,11 @@ func (e *Encoder) Message(v object.Value) (*cameopb.Value, error) {
 				}
 			}
 			cls = inst.Cls
-			data, err = e.reg.marshal(inst, e)
+			if cls.Wire != nil {
+				data, err = e.wire(inst)
+			} else {
+				data, err = e.reg.marshal(inst, e)
+			}
 		}
 		if err != nil {
 			return nil, err
@@ -223,6 +227,16 @@ func (e *Encoder) Message(v object.Value) (*cameopb.Value, error) {
 		return &cameopb.Value{}, nil
 	}
 	return nil, &NotSerialisable{Kind: article(kindName(v)), Class: kindName(v)}
+}
+
+// wire is the Object message of an instance whose class carries it with a
+// WireHook: what the hook saves, as a cameo.Value.
+func (e *Encoder) wire(inst *object.Instance) ([]byte, error) {
+	state, err := inst.Cls.Wire.Save(object.InstanceValue(inst))
+	if err != nil {
+		return nil, &NotSerialisable{Kind: article(inst.Cls.QualifiedName()), Class: inst.Cls.QualifiedName(), Why: err.Error()}
+	}
+	return e.Encode(state)
 }
 
 func (e *Encoder) items(elems []object.Value) ([]*cameopb.Value, error) {
@@ -470,6 +484,13 @@ func (d *Decoder) Value(msg *cameopb.Value) (object.Value, error) {
 			return object.Value{}, fmt.Errorf("no class %s (digest %s) is loaded", name, digest)
 		}
 		data := k.Object.GetMessage()
+		if cls.Wire != nil {
+			state, err := d.Decode(data)
+			if err != nil {
+				return object.Value{}, err
+			}
+			return cls.Wire.Load(state, d.resolve)
+		}
 		if exceptionParts(cls) != nil {
 			exc, err := d.UnmarshalException(cls, data)
 			if err != nil {

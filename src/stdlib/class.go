@@ -146,9 +146,10 @@ type FieldDecl struct{ Name, Type string }
 
 // DeclareFields gives a class the Go binary defines its fields, numbered
 // as a script's declaration numbers them, so that fields, with and == on
-// its values work as on a script's class's. Its values do not cross to a
-// host, to async, into a ref field or through Marshal: crossing asks for
-// the digest a script's class has and a Go-defined one has not (#295).
+// its values work as on a script's class's. Its values cross to a host,
+// to async and through Marshal only with an object.WireHook, and not
+// into a ref field: that asks for the digest a script's class has and a
+// Go-defined one has not (#295).
 func DeclareFields(c *object.Class, fields ...FieldDecl) {
 	taken := func(number int64) bool {
 		for _, f := range c.Fields {

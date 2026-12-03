@@ -63,3 +63,14 @@ web.Def("fetch", func(args []any, kw map[string]any, block *cameo.Block) (any, e
 
 More, with the mapping of every value and protobuf messages both ways:
 https://cameo-lang.github.io/cameo/go.html.
+
+## A script that is a command line
+
+A script that does `require "cobra"` declares its command line, and the
+host can read it without running a command: `prog.CommandLine()` runs the
+script, in which `Cobra.parse`, and so `Cobra::CLI.run`, then parses
+nothing, and returns the declaration as a `cobra.Spec`
+(`github.com/cameo-lang/cameo/src/lib/cobra`), whose `Cobra` method is the
+spf13/cobra command tree. `prog.Cobra(cobra.Options{Name: "app todo",
+Files: true})` before `Run` names the command line and lets a `text` flag
+read a file.

@@ -24,6 +24,9 @@ type Class struct {
 	// State is set for a class whose instances are handles, values that
 	// change, when the library can put one through a dump (StateHook).
 	State *StateHook
+	// Wire carries the instances of a class Go defines through the
+	// envelope (WireHook).
+	Wire  *WireHook
 	Super *Class // nil for a module, and for BasicObject
 	// Digest identifies a user definition by its body; "" for a builtin class.
 	Digest string
@@ -231,6 +234,7 @@ func (c *Class) Copy() *Class {
 		IsModule:         c.IsModule,
 		Super:            c.Super,
 		Digest:           c.Digest,
+		Wire:             c.Wire,
 		Methods:          make(map[string]*Method, len(c.Methods)),
 		SingletonMethods: make(map[string]*Method, len(c.SingletonMethods)),
 		Consts:           maps.Clone(c.Consts),

@@ -17,6 +17,7 @@ import (
 func installStdlib() {
 	stdlib.Install()
 	lib.Install()
+	installReflect()
 	// Last: it wraps every String method defined before it, the
 	// libraries' as well as the core's.
 	stdlib.InstallStringEncodings()

@@ -17,6 +17,7 @@ import (
 // once.
 func Install() {
 	c := object.PathnameClass
+	object.ByFields(object.HasFields(object.TextKinds), c)
 	arg := func(ctx object.Context, v object.Value) (string, error) {
 		if p, ok := stdlib.PathnameOf(v); ok {
 			return p, nil

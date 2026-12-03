@@ -95,6 +95,11 @@ those are bugs.
   `initialize_copy`, `method_missing` and `respond_to_missing?`, though
   `respond_to?` says true for those; in irb, Tab after a dot lists the
   same names.
+- **Asking what a method takes**: `Cameo::Reflect.on_method(klass, name)`,
+  in place of `instance_method`, returns a `MethodSpec` with `name`,
+  `owner`, `parameters` as `UnboundMethod#parameters`, `arg_names`,
+  `kw_names` and `defaults`. A default that reads a parameter or calls a
+  method of the receiver is left out.
 - **Kernel's functions are private**, as in Ruby: `puts`, `p`, `print`,
   `require`, `raise`, `format`, `rand`, `loop`, `catch`, `exit`, the
   conversions `Integer()`, `Array()` and the rest are Kernel's, which
@@ -181,6 +186,10 @@ those are bugs.
   the origin a call started at. It sends through net/http's transport
   under a permission of its own: `AllowIO("simple/http")` allows any
   request Simple::HTTP makes and keeps `net/http` closed.
+  `cobra` is cameo's own, no library of Ruby's: a class of `Cobra::CLI`
+  is a command line whose `cmd_` methods are the commands, their
+  parameters the arguments and the flags with their defaults, parsed by
+  spf13/cobra.
 - **Output**: `puts`, `print`, `p`, `pp`, `warn`.
 
 ## Different in cameo

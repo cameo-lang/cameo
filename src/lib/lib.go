@@ -10,6 +10,7 @@ import (
 	"github.com/cameo-lang/cameo/src/lib/benchmark"
 	"github.com/cameo-lang/cameo/src/lib/bigdecimal"
 	"github.com/cameo-lang/cameo/src/lib/cgi"
+	"github.com/cameo-lang/cameo/src/lib/cobra"
 	"github.com/cameo-lang/cameo/src/lib/csv"
 	"github.com/cameo-lang/cameo/src/lib/date"
 	"github.com/cameo-lang/cameo/src/lib/delegate"
@@ -134,6 +135,8 @@ var Sources = map[string]string{
 	// simple/http is the simple-http gem, written in cameo; it sends
 	// through net/http's transport under a permission of its own.
 	"simple/http": simplehttp.Source,
+	// cobra is a command line declared in cameo and parsed by spf13/cobra.
+	"cobra": cobra.Source,
 }
 
 // TopLevel are the modules a library includes at the top level of the
@@ -151,6 +154,7 @@ func Install() {
 	base64.Install()
 	benchmark.Install()
 	cgi.Install()
+	cobra.Install()
 	csv.Install()
 	date.Install()
 	delegate.Install()
