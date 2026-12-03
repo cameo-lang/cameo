@@ -208,6 +208,18 @@ with <code>ToGo</code>. <code>Call</code> passes positional arguments
 only; a class without <code>initialize</code> also takes its fields as a
 <code>map[string]any</code>, as the example above does.</p>
 
+<h2 id="cobra">A script's command line</h2>
+
+<p>A script that does <code>require "cobra"</code> declares its command
+line, as a class of <code>Cobra::CLI</code> whose <code>cmd_</code>
+methods are the commands. <code>prog.CommandLine()</code> reads that
+declaration without running a command, as a <code>cobra.Spec</code> of
+<code>github.com/cameo-lang/cameo/src/lib/cobra</code>; its
+<code>Cobra</code> method is the spf13/cobra command tree, for a host to
+mount under a command line of its own. <code>prog.Cobra(cobra.Options{…})</code>
+before <code>Run</code> names the command line and says whether a
+<code>text</code> flag may read a file.</p>
+
 <h2 id="values">How Go values map to cameo values</h2>
 
 <p><code>prog.ToValue(v)</code> converts a Go value to a cameo value

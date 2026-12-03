@@ -186,6 +186,10 @@ those are bugs.
   the origin a call started at. It sends through net/http's transport
   under a permission of its own: `AllowIO("simple/http")` allows any
   request Simple::HTTP makes and keeps `net/http` closed.
+  `cobra` is cameo's own, no library of Ruby's: a class of `Cobra::CLI`
+  is a command line whose `cmd_` methods are the commands, their
+  parameters the arguments and the flags with their defaults, parsed by
+  spf13/cobra.
 - **Output**: `puts`, `print`, `p`, `pp`, `warn`.
 
 ## Different in cameo
