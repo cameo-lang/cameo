@@ -64,7 +64,8 @@ type jobState struct {
 // Install defines the Benchmark module and its classes. lib.Install calls
 // it once.
 func Install() {
-	object.ByFields(tmsClass)
+	n := object.NumberKinds
+	object.ByFields(object.HasFields(n, n, n, n, n, object.TextKinds, n), tmsClass)
 	m := benchmarkModule
 	object.DefineNative("Benchmark", object.ClassValue(m))
 	m.Consts["VERSION"] = object.NewString("0.4.0", str.ASCII)

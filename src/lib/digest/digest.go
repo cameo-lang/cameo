@@ -113,11 +113,18 @@ func Install() {
 		m.Consts[a.name] = object.ClassValue(c)
 		stdlib.InheritFields(c)
 		algorithms[c] = a
-		object.ByFields(c)
+		object.ByFields(isDigest, c)
 	}
-	object.ByFields(baseClass, sha2Class)
+	object.ByFields(isDigest, baseClass, sha2Class)
 	installClasses()
 	installOpenSSL()
+}
+
+// isDigest says a loaded instance holds a state and the bits of an
+// algorithm its class or those bits name.
+func isDigest(v object.Value) bool {
+	shape := object.HasFields(object.FieldKinds{object.KindNil, object.KindBytes}, object.FieldKinds{object.KindInt})
+	return shape(v) && algorithmOf(v).fn != nil
 }
 
 // algorithmOf is the algorithm of an instance: its class's, or a

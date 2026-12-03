@@ -1,6 +1,12 @@
 package cameo
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+
+	"github.com/cameo-lang/cameo/src/cameopb"
+	"google.golang.org/protobuf/proto"
+)
 
 // An instance of a built-in value class goes through a dump and through
 // Marshal as the value it is.
@@ -56,5 +62,38 @@ spec = Cameo::Reflect.on_method(A, :f)
 	got := whole(t, head+"x = Marshal.load(Marshal.dump(spec))\np x.name, x.owner == A, x.kw_names\n")
 	if want := ":f\ntrue\n[:a, :b]\n"; got != want {
 		t.Errorf("loaded from Marshal: %q, want %q", got, want)
+	}
+}
+
+// A message may be written by anyone: one that holds other than what the
+// class saves is refused, and no read of the loaded value panics.
+func TestAForgedBuiltInValueIsRefused(t *testing.T) {
+	// forged loads an Object of the class whose fields are the values.
+	forged := func(library, class string, values ...*cameopb.Value) string {
+		state, err := proto.Marshal(&cameopb.Value{Kind: &cameopb.Value_List{List: &cameopb.List{Items: values}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := proto.Marshal(&cameopb.Value{Kind: &cameopb.Value_Object{Object: &cameopb.Object{Class: class, Message: state}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		literal := ""
+		for _, b := range data {
+			literal += fmt.Sprintf("\\x%02x", b)
+		}
+		return whole(t, "require \"marshal\"\nrequire \""+library+"\"\nbegin\n  Marshal.load(\""+literal+"\".b)\n  puts \"loaded\"\nrescue ArgumentError\n  puts \"refused\"\nend\n")
+	}
+	number := func(n int64) *cameopb.Value { return &cameopb.Value{Kind: &cameopb.Value_IntValue{IntValue: n}} }
+	for _, c := range [][2]string{
+		{"pathname", "Pathname"}, {"date", "Date"}, {"uri", "URI::HTTP"}, {"ipaddr", "IPAddr"},
+		{"bigdecimal", "BigDecimal"}, {"matrix", "Matrix"}, {"matrix", "Vector"}, {"digest", "Digest::SHA2"},
+		{"benchmark", "Benchmark::Tms"}, {"csv", "CSV::FieldInfo"},
+	} {
+		for _, values := range [][]*cameopb.Value{nil, {number(1)}, {number(1), number(1)}} {
+			if got := forged(c[0], c[1], values...); got != "refused\n" {
+				t.Errorf("%s of %d numbers: %q", c[1], len(values), got)
+			}
+		}
 	}
 }

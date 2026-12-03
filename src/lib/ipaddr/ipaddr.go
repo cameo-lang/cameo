@@ -570,7 +570,15 @@ func wantIPv4(a *ip) error {
 // Install defines IPAddr, its errors, and Socket's family constants when
 // the core has none. lib.Install calls it once.
 func Install() {
-	object.ByFields(class)
+	bytes := object.FieldKinds{object.KindBytes}
+	shape := object.HasFields(object.FieldKinds{object.KindInt}, bytes, bytes, object.TextKinds)
+	object.ByFields(func(v object.Value) bool {
+		if !shape(v) {
+			return false
+		}
+		family := v.Instance().Fields[fFamily].Int()
+		return family == afInet || family == afInet6
+	}, class)
 	c := class
 	declareFields()
 	object.DefineNative("IPAddr", object.ClassValue(c))

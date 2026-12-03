@@ -195,9 +195,12 @@ func loadMethodSpec(state object.Value, classNamed func(name, digest string) *ob
 	name, _ := l.Elems[1].AsString()
 	digest, _ := l.Elems[2].AsString()
 	owner := classNamed(name, digest)
+	isName := func(v object.Value) bool {
+		return v.Kind() == object.KindString || v.Kind() == object.KindASCII || v.Kind() == object.KindSymbol
+	}
 	parameters, isList := l.Elems[3].AsList()
 	defaults, isMap := l.Elems[4].AsMap()
-	if owner == nil || !isList || !isMap {
+	if owner == nil || !isList || !isMap || !isName(l.Elems[0]) {
 		return object.Value{}, broken
 	}
 	symbol := func(v object.Value) object.Value {
@@ -209,13 +212,16 @@ func loadMethodSpec(state object.Value, classNamed func(name, digest string) *ob
 	pairs := make([]object.Value, len(parameters.Elems))
 	for i, p := range parameters.Elems {
 		pair, ok := p.AsList()
-		if !ok || len(pair.Elems) != 2 {
+		if !ok || len(pair.Elems) != 2 || !isName(pair.Elems[0]) || !isName(pair.Elems[1]) {
 			return object.Value{}, broken
 		}
 		pairs[i] = object.NewList(symbol(pair.Elems[0]), symbol(pair.Elems[1]))
 	}
 	byName := object.NewMapBuilder()
 	for i, k := range defaults.Keys() {
+		if !isName(k) {
+			return object.Value{}, broken
+		}
 		byName.Set(symbol(k), defaults.Values()[i])
 	}
 	return object.InstanceValue(&object.Instance{Cls: methodSpecClass, Fields: []object.Value{

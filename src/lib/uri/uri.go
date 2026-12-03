@@ -85,7 +85,10 @@ var components = map[*object.Class][]string{
 // Install defines the URI module, its classes and Kernel#URI. lib.Install
 // calls it once.
 func Install() {
-	object.ByFields(genericClass, httpClass, httpsClass, ftpClass, fileClass, wsClass, wssClass, ldapClass, ldapsClass, mailtoClass)
+	text := append(object.FieldKinds{object.KindNil}, object.TextKinds...)
+	port := object.FieldKinds{object.KindNil, object.KindInt}
+	object.ByFields(object.HasFields(text, text, text, port, text, text, text, text),
+		genericClass, httpClass, httpsClass, ftpClass, fileClass, wsClass, wssClass, ldapClass, ldapsClass, mailtoClass)
 	m := uriModule
 	object.DefineNative("URI", object.ClassValue(m))
 	m.Consts["VERSION"] = object.NewString("1.0.2", str.ASCII)

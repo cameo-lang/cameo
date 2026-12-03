@@ -32,7 +32,8 @@ func kindName(v object.Value) string { return stdlib.KindName(v) }
 
 // Install defines CSV. lib.Install calls it once.
 func Install() {
-	object.ByFields(fieldInfoClass)
+	n := object.FieldKinds{object.KindInt}
+	object.ByFields(object.HasFields(n, n, nil, object.FieldKinds{object.KindBool}), fieldInfoClass)
 	// CSV is a class in Ruby; here the class carries the module functions
 	// as singleton methods, and holds Row, Table and the errors.
 	c := csvClass
