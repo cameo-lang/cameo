@@ -197,7 +197,8 @@ globals and `private` are left out.
 difference beside its Ruby, and [doc/cameo-vs-ruby.md](doc/cameo-vs-ruby.md)
 is the full list. A model that writes cameo reads `cameo agent-docs`
 ([agents.md](agents.md) lists its topics); a Go program hands the same
-text to its models with `agentdocs.Text`.
+text, and the page of each compatibility code, to its models with
+`cameodocs.Text` and `cameodocs.Code`.
 
 ## Numbers
 

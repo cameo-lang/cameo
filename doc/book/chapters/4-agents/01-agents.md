@@ -19,8 +19,11 @@ cameo agent-docs <topic>     # one topic, such as rules, async or embedding
 ```
 
 A Go program that embeds cameo reaches the same text through
-`github.com/cameo-lang/cameo/src/agentdocs` (`agentdocs.Text(topic)`), to hand
-it to the models it runs, and the site publishes it:
+`github.com/cameo-lang/cameo/src/cameodocs`: `cameodocs.Text(topic)` returns
+a topic, and `cameodocs.Code(code)` the page of a compatibility code, such
+as `mut`: what cameo refuses, why, and what to write instead. The program
+hands them to the models it runs, and needs neither the cameo command nor
+the network for it. The site publishes the topics:
 [llms.txt](https://cameo-lang.github.io/cameo/llms.txt) links each topic as
 markdown, such as
 [agent-docs/async.md](https://cameo-lang.github.io/cameo/agent-docs/async.md).
