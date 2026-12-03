@@ -929,7 +929,10 @@ func (x *Range) GetExclusive() bool {
 }
 
 // Object is an instance or an exception: its class by qualified name and
-// digest, and the wire form of the class's own message.
+// digest, and the wire form of the class's own message. For a built-in
+// value class, a Date or a Pathname, which has neither digest nor message
+// of its own, message is a Value: what the class saved, mostly the list of
+// its fields.
 type Object struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Class         string                 `protobuf:"bytes,1,opt,name=class,proto3" json:"class,omitempty"`

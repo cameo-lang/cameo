@@ -355,6 +355,18 @@ func installEncodings() {
 	for _, k := range []object.Kind{object.KindString, object.KindBytes, object.KindASCII} {
 		encodingValues[k] = object.InstanceValue(&object.Instance{Cls: e, Fields: []object.Value{object.NewString(encodingName(k), str.UTF8)}})
 	}
+	// An Encoding is one of the constants: it comes back as that one.
+	e.Wire = &object.WireHook{
+		Save: func(self object.Value) (object.Value, error) { return self.Instance().Fields[0], nil },
+		Load: func(state object.Value, _ func(string, string) *object.Class) (object.Value, error) {
+			for k, v := range encodingValues {
+				if name, _ := state.AsString(); name == encodingName(k) {
+					return v, nil
+				}
+			}
+			return object.Value{}, fmt.Errorf("unknown encoding")
+		},
+	}
 	e.Consts["UTF_8"] = encodingValue(object.KindString)
 	e.Consts["ASCII_8BIT"] = encodingValue(object.KindBytes)
 	e.Consts["BINARY"] = encodingValue(object.KindBytes)
