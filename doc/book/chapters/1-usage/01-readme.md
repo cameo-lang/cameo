@@ -312,8 +312,9 @@ for threads. I/O is the host's to give. `eval`, `define_method`, globals and
 [Ruby vs cameo](#ch-ruby) shows each
 difference beside its Ruby, and [doc/cameo-vs-ruby.md](#ch-reference-cameo-vs-ruby)
 is the full list. A model that writes cameo reads `cameo agent-docs`
-([agents.md](#ch-agents) lists its topics); a Go program hands the same text to
-its models with `agentdocs.Text`.
+([agents.md](#ch-agents) lists its topics); a Go program hands the same
+text, and the page of each compatibility code, to its models with
+`cameodocs.Text` and `cameodocs.Code`.
 
 ### Numbers
 
