@@ -1,0 +1,236 @@
+# cobra: a command line declared in cameo and parsed by spf13/cobra.
+#
+# A command line is a class of Cobra::CLI. Its cmd_ methods are the
+# commands: cmd_add is `add`, cmd_close_all is `close-all`. A method's
+# positional parameters are the command's arguments and its keywords the
+# flags, with the defaults the method declares:
+#
+#   require "cobra"
+#
+#   class Todo < Cobra::CLI
+#     def cmd_add(text, tag: [], urgent: false) = puts("added #{text}")
+#     def cmd_list(state: "open") = puts("listing #{state}")
+#   end
+#
+#   Todo.run(ARGV)
+#
+# A keyword's default says what its flag is: false or true a switch, a
+# list a flag that repeats, anything else a flag with a value, which the
+# method gets as the String the command line gave. A keyword without a
+# default is a required flag. A flag that was not given is not passed, so
+# the method's own default holds.
+#
+# describe adds what a signature cannot say: the help texts, the allowed
+# values, the name of an argument. A flag it declares is one the method
+# takes.
+#
+#   class Todo < Cobra::CLI
+#     def self.describe(c)
+#       c = c.short("Keep a list").bool("json", "print JSON", persistent: true)
+#       c.command("list") do |list|
+#         list.short("List the items").string("state", "which items", enum: %w[open done])
+#       end
+#     end
+#     ...
+#   end
+#
+# Cobra.command and Cobra.parse are the same without a class. A flag is a
+# string, strings (it repeats), a bool, or text: a string the command line
+# also takes from a file, --NAME-file F, - for stdin, when the host lets it
+# read files.
+class Cobra
+  # UsageError is a command line the declaration does not take.
+  class UsageError < StandardError
+  end
+
+  # Values are the values of a flag that repeats.
+  class Values
+    list :all, of: :string
+  end
+
+  # Parsed is a command line as parse read it: the command's path, e.g.
+  # "list", its arguments, its flags and the names of the flags given.
+  class Parsed
+    string :command
+    list :args, of: :string
+    list :given, of: :string
+    list :names, of: :string
+    map :strings, key: :string, value: :string
+    map :switches, key: :string, value: :bool
+    map :lists, key: :string, value: Values
+
+    def self.of(got)
+      flags = got["flags"]
+      new(command: got["command"], args: got["args"], given: got["given"], names: flags.keys,
+          strings: flags.select { |_, v| v.is_a?(String) },
+          switches: flags.select { |_, v| v == true || v == false },
+          lists: flags.select { |_, v| v.is_a?(Array) }.transform_values { |v| Values.new(all: v) })
+    end
+
+    # flags are every flag of the command by name, those not given at
+    # their default: nil, [] or false.
+    def flags = names.map { |n| [n, switches.key?(n) ? switches[n] : lists.key?(n) ? lists[n].all : strings[n]] }.to_h
+  end
+
+  # Flag is a flag of a command.
+  class Flag
+    string :type
+    string :name
+    string :desc
+    string :default_value
+    list :enum, of: :string
+    bool :required
+
+    def keyword = name.tr("-", "_").to_sym
+
+    # defaulted is the flag showing value, the default a method gives its
+    # keyword.
+    def defaulted(value)
+      case type
+      when "bool" then with(default_value: value == true ? "true" : "")
+      when "string" then value.nil? ? self : with(default_value: value.to_s)
+      else self
+      end
+    end
+
+    def to_h = {"type" => type, "name" => name, "desc" => desc, "default" => default_value, "enum" => enum, "required" => required == true}
+  end
+
+  # Command is a command, its flags and its subcommands.
+  class Command
+    string :use
+    string :short_text
+    string :long_text
+    string :example_text
+    string :args_usage
+    string :args_text
+    list :flags, of: Flag
+    list :persistent_flags, of: Flag
+    list :commands, of: Command
+
+    def short(text) = with(short_text: text)
+    def long(text) = with(long_text: text)
+    def example(text) = with(example_text: text)
+
+    # args are the command's arguments as its usage line shows them: "ID"
+    # one, "ID..." one or more, "[ID]" one or none, "[ID...]" any number;
+    # desc is what a tool's schema says of them.
+    def args(usage, desc = "") = with(args_usage: usage, args_text: desc)
+
+    def string(name, desc = "", default: nil, enum: [], required: false, persistent: false) =
+      flag(Flag.new(type: "string", name: name, desc: desc, default_value: default.to_s, enum: enum, required: required), persistent)
+    def strings(name, desc = "", persistent: false) = flag(Flag.new(type: "strings", name: name, desc: desc), persistent)
+    def bool(name, desc = "", persistent: false) = flag(Flag.new(type: "bool", name: name, desc: desc), persistent)
+    def text(name, desc = "", required: false, persistent: false) =
+      flag(Flag.new(type: "text", name: name, desc: desc, required: required), persistent)
+
+    # flag is the command with f, a flag its subcommands have as well when
+    # persistent.
+    def flag(f, persistent = false) = persistent ? with(persistent_flags: persistent_flags + [f]) : with(flags: flags + [f])
+
+    # command is the command with the subcommand use, which the block, when
+    # given, builds from a bare one. Declaring use again builds on what was
+    # declared.
+    def command(use, &block)
+      known = commands.find { |c| c.use == use }
+      return with(commands: commands + [Cobra.command(use, &block)]) unless known
+      built = block ? yield(known) : known
+      with(commands: commands.map { |c| c.use == use ? built : c })
+    end
+
+    # derive is the command with what spec, the MethodSpec of the method
+    # that runs it, says: a flag for each keyword, their defaults, and the
+    # arguments. inherited are the names of the persistent flags above it.
+    def derive(spec, inherited = [])
+      open = spec.parameters.any? { |kind, _| kind == :keyrest }
+      stray = flags.reject { |f| open || spec.kw_names.include?(f.keyword) }
+      raise ArgumentError, "#{spec.owner}##{spec.name} takes no keyword for the flags #{stray.map(&:name).join(", ")}" unless stray.empty?
+      required = spec.parameters.filter_map { |kind, name| name if kind == :keyreq }
+      added = spec.kw_names.reject { |kw| flags.any? { |f| f.keyword == kw } || inherited.include?(kw.to_s.tr("_", "-")) }.map do |kw|
+        value = spec.defaults[kw]
+        type = value == true || value == false ? "bool" : value.is_a?(Array) ? "strings" : "string"
+        Flag.new(type: type, name: kw.to_s.tr("_", "-"), desc: "")
+      end
+      derived = (flags + added).map do |f|
+        f.defaulted(spec.defaults[f.keyword]).with(required: f.required == true || required.include?(f.keyword))
+      end
+      usage = spec.parameters.filter_map do |kind, name|
+        case kind
+        when :req then name.to_s.upcase
+        when :opt then "[#{name.to_s.upcase}]"
+        when :rest then "[#{name.to_s.upcase}...]"
+        end
+      end.join(" ")
+      with(flags: derived, args_usage: args_usage.to_s.empty? ? usage : args_usage)
+    end
+
+    def to_h
+      {"use" => use, "short" => short_text, "long" => long_text, "example" => example_text,
+       "args" => args_usage, "args_desc" => args_text, "flags" => flags.map(&:to_h),
+       "persistent" => persistent_flags.map(&:to_h), "commands" => commands.map(&:to_h)}
+    end
+  end
+
+  # CLI is a command line as a class: see the head of this file.
+  class CLI
+    # describe is the command line c with the help texts and what a
+    # signature cannot say.
+    def self.describe(c) = c
+
+    # create is the instance that runs cmd, a Parsed.
+    def self.create(cmd) = new
+
+    # command_line is the class's command line: what describe declares, in
+    # its order, with what the cmd_ methods say.
+    def self.command_line
+      root = describe(Cobra.command(name.split("::").last.downcase))
+      defined = instance_methods.map(&:to_s).select { |m| m.start_with?("cmd_") }.map { |m| m.delete_prefix("cmd_").tr("_", "-") }
+      declared = root.commands.map(&:use)
+      missing = declared - defined
+      raise ArgumentError, "#{name} has no cmd_ method for the commands #{missing.join(", ")}" unless missing.empty?
+      inherited = root.persistent_flags.map(&:name)
+      commands = (declared + (defined - declared)).map do |use|
+        command = root.commands.find { |c| c.use == use } || Cobra.command(use)
+        command.derive(Cameo::Reflect.on_method(self, "cmd_#{use.tr("-", "_")}"), inherited)
+      end
+      root.with(commands: commands)
+    end
+
+    # run reads argv and calls the cmd_ method of its command with the
+    # arguments and the flags given, and returns what that returns. It
+    # returns nil when argv asks for help, which it printed.
+    def self.run(argv)
+      cmd = Cobra.parse(command_line, argv)
+      return if cmd.nil?
+      method = "cmd_#{cmd.command.tr("-", "_")}"
+      spec = Cameo::Reflect.on_method(self, method)
+      open = spec.parameters.any? { |kind, _| kind == :keyrest }
+      flags = cmd.flags
+      keywords = cmd.given.map { |flag| [flag.tr("-", "_").to_sym, flags[flag]] }.to_h
+      keywords = keywords.slice(*spec.kw_names) unless open
+      # cameo passes an empty **keywords as one more argument, a {}.
+      return create(cmd).send(method, *cmd.args) if keywords.empty?
+      create(cmd).send(method, *cmd.args, **keywords)
+    end
+  end
+
+  # command is the command use, which the block, when given, builds from a
+  # bare one: it is given that and returns the command.
+  def self.command(use)
+    bare = Command.new(use: use)
+    block_given? ? yield(bare) : bare
+  end
+
+  # parse reads argv as cli, a Command, declares it, into a Parsed. It
+  # returns nil when argv asks for help, which it printed; a command line
+  # cli does not take raises Cobra::UsageError.
+  def self.parse(cli, argv)
+    got = Cameo::Cobra.parse(cli.to_h, argv)
+    raise UsageError, got["error"] if got.key?("error")
+    if got.key?("help")
+      print got["help"]
+      return nil
+    end
+    Parsed.of(got)
+  end
+end
