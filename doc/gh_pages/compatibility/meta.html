@@ -55,7 +55,7 @@ end</code></pre>
 
 <h2 id="instead">What to write instead</h2>
 
-<p>Write each method with <code>def</code>. When a method is chosen from data, <code>send</code> calls it by name, or a Hash maps the names to lambdas.</p>
+<p>Write each method with <code>def</code>. When a method is chosen from data, <code>send</code> calls it by name, or a Hash maps the names to lambdas. For a method's parameters and their defaults, which Ruby reads with <code>instance_method</code>, ask <code>Cameo::Reflect.on_method(klass, name)</code>.</p>
 
 <pre class="cameo"><code>class Greeter
   WORDS = %w[hello goodbye]
