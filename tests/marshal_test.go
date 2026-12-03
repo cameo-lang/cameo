@@ -83,9 +83,8 @@ Marshal.dump writes a String: an IO is not supported
 // empty data is nil, nil's envelope.
 func TestMarshalRefusesAsRubyDoes(t *testing.T) {
 	out := runScript(t, `require "marshal"
-require "date"
-require "uri"
-[[-> { 1 }], {"k" => -> {}}, Hash.new { |h, k| 0 }, Date.new(2020, 1, 2), URI("http://x.y/")].each do |v|
+require "stringio"
+[[-> { 1 }], {"k" => -> {}}, Hash.new { |h, k| 0 }, StringIO.new("a")].each do |v|
   Marshal.dump(v)
 rescue TypeError => e
   puts e.message
@@ -102,8 +101,7 @@ end
 	assert.Equals(t, out, `no _dump_data is defined for class Proc
 no _dump_data is defined for class Proc
 can't dump hash with default proc
-no _dump_data is defined for class Date
-no _dump_data is defined for class URI::HTTP
+no _dump_data is defined for class StringIO
 nil
 Marshal.dump writes a String: an IO is not supported
 exceed depth limit 0

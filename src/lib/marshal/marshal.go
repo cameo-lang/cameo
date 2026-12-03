@@ -8,9 +8,9 @@
 // protobuf reader with cameo/value.proto reads them too, and a script
 // round-trips its values as it would in Ruby, with two differences the
 // envelope brings: a Symbol comes back as a String, as it crosses to a
-// host, and an instance of a library's class, a Date or a URI, cannot be
-// dumped, since the envelope carries the instances of classes with fields
-// alone. A Proc, a class and a handle such as a Random cannot be dumped
+// host, and an instance of a library's class can be dumped when it is a
+// value, a Date, a URI or a Pathname (object.WireHook). A Proc, a class
+// and a handle such as a Random cannot be dumped
 // and raise TypeError, as a Proc does in Ruby; an instance of a cameo
 // class is found again by its class's name and digest, as from_proto
 // finds it. nil's envelope is empty, so Marshal.load of an empty string
