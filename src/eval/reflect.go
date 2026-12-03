@@ -39,6 +39,9 @@ func installReflect() {
 			return self.Instance().Fields[i], nil
 		})
 	}
+	// The owner is a class, which the envelope does not carry: it goes by
+	// its name and digest.
+	methodSpecClass.Wire = &object.WireHook{Save: saveMethodSpec, Load: loadMethodSpec}
 	field("name", specName)
 	field("owner", specOwner)
 	field("parameters", specParameters)
@@ -168,5 +171,57 @@ func (in *Interp) onMethod(klass, name object.Value) (object.Value, error) {
 		specOwner:      object.ClassValue(m.Owner),
 		specParameters: object.NewList(parameters...),
 		specDefaults:   object.MapValue(defaults.Map()),
+	}}), nil
+}
+
+func saveMethodSpec(self object.Value) (object.Value, error) {
+	f := self.Instance().Fields
+	owner, _ := f[specOwner].AsClass()
+	if owner.Name == "" {
+		return object.Value{}, fmt.Errorf("a MethodSpec of a class no constant names cannot be serialised")
+	}
+	return object.NewList(f[specName], object.NewString(owner.QualifiedName(), str.UTF8),
+		object.NewString(owner.Digest, str.UTF8), f[specParameters], f[specDefaults]), nil
+}
+
+// loadMethodSpec reads what saveMethodSpec saved. A Symbol is a String in
+// what Marshal.load reads, so the names are made Symbols again.
+func loadMethodSpec(state object.Value, classNamed func(name, digest string) *object.Class) (object.Value, error) {
+	broken := fmt.Errorf("not what a MethodSpec saves")
+	l, ok := state.AsList()
+	if !ok || len(l.Elems) != 5 {
+		return object.Value{}, broken
+	}
+	name, _ := l.Elems[1].AsString()
+	digest, _ := l.Elems[2].AsString()
+	owner := classNamed(name, digest)
+	parameters, isList := l.Elems[3].AsList()
+	defaults, isMap := l.Elems[4].AsMap()
+	if owner == nil || !isList || !isMap {
+		return object.Value{}, broken
+	}
+	symbol := func(v object.Value) object.Value {
+		if s, ok := v.AsString(); ok {
+			return object.Symbol(s)
+		}
+		return v
+	}
+	pairs := make([]object.Value, len(parameters.Elems))
+	for i, p := range parameters.Elems {
+		pair, ok := p.AsList()
+		if !ok || len(pair.Elems) != 2 {
+			return object.Value{}, broken
+		}
+		pairs[i] = object.NewList(symbol(pair.Elems[0]), symbol(pair.Elems[1]))
+	}
+	byName := object.NewMapBuilder()
+	for i, k := range defaults.Keys() {
+		byName.Set(symbol(k), defaults.Values()[i])
+	}
+	return object.InstanceValue(&object.Instance{Cls: methodSpecClass, Fields: []object.Value{
+		specName:       symbol(l.Elems[0]),
+		specOwner:      object.ClassValue(owner),
+		specParameters: object.NewList(pairs...),
+		specDefaults:   object.MapValue(byName.Map()),
 	}}), nil
 }

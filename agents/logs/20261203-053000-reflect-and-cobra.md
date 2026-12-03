@@ -19,7 +19,7 @@ built into cameo: method reflection, and a cobra library.
 ## Obstacles
 - **Issue:** an instance of a built-in class, a `MethodSpec` as a `Pathname`,
   is nil after a pause and resume.
-  **Resolution:** unresolved, documented.
+  **Resolution:** fixed with `object.WireHook`, which the envelope reads.
 - **Issue:** cameo has no `Data` and no untyped field.
   **Resolution:** `Cobra::Parsed` keeps one map per kind of flag.
 - **Issue:** `f(1, **{})` passes a `{}` to a method without keywords.

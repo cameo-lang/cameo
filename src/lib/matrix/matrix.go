@@ -599,6 +599,7 @@ func renderElem(ctx object.Context, v object.Value, inspect bool) (string, error
 // Install defines Matrix, Vector and their errors. lib.Install calls it
 // once.
 func Install() {
+	object.ByFields(matrixClass, vectorClass, scalarClass)
 	object.DefineNative("Matrix", object.ClassValue(matrixClass))
 	object.DefineNative("Vector", object.ClassValue(vectorClass))
 	object.DefineNative("ExceptionForMatrix", object.ClassValue(errorsMod))

@@ -116,6 +116,7 @@ func (d dt) gregorian() bool { return float64(d.jd) >= d.sg }
 // Install defines Date and DateTime, and Time's conversions to them.
 // lib.Install calls it once.
 func Install() {
+	object.ByFields(dateClass, dateTimeClass)
 	for _, c := range []*object.Class{dateClass, dateTimeClass} {
 		object.DefineNative(c.Name, object.ClassValue(c))
 	}

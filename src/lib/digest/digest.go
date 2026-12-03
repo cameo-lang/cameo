@@ -113,7 +113,9 @@ func Install() {
 		m.Consts[a.name] = object.ClassValue(c)
 		stdlib.InheritFields(c)
 		algorithms[c] = a
+		object.ByFields(c)
 	}
+	object.ByFields(baseClass, sha2Class)
 	installClasses()
 	installOpenSSL()
 }

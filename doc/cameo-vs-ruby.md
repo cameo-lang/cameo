@@ -99,7 +99,7 @@ those are bugs.
   in place of `instance_method`, returns a `MethodSpec` with `name`,
   `owner`, `parameters` as `UnboundMethod#parameters`, `arg_names`,
   `kw_names` and `defaults`. A default that reads a parameter is left
-  out, and a `MethodSpec` is not carried across a pause.
+  out.
 - **Kernel's functions are private**, as in Ruby: `puts`, `p`, `print`,
   `require`, `raise`, `format`, `rand`, `loop`, `catch`, `exit`, the
   conversions `Integer()`, `Array()` and the rest are Kernel's, which

@@ -251,6 +251,7 @@ func convert(ctx object.Context, args []object.Value, kw *object.Map) (object.Va
 // Install defines BigDecimal, BigMath and to_d. lib.Install calls it
 // once.
 func Install() {
+	object.ByFields(class)
 	c := class
 	object.DefineNative("BigDecimal", object.ClassValue(c))
 	object.DefineNative("BigMath", object.ClassValue(bigMath))

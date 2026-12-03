@@ -57,7 +57,7 @@ cameo has no method objects (`instance_method` is left out).
 a script defined: `name`, `owner`, `parameters` as Ruby's
 `UnboundMethod#parameters` gives them, `arg_names`, `kw_names` and
 `defaults`, each default evaluated by the call. A default that reads a
-parameter is left out. A `MethodSpec` is not carried across a pause.
+parameter is left out.
 
 ```ruby
 class Items
