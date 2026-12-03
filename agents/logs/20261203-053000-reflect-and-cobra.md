@@ -23,8 +23,7 @@ built into cameo: method reflection, and a cobra library.
 - **Issue:** cameo has no `Data` and no untyped field.
   **Resolution:** `Cobra::Parsed` keeps one map per kind of flag.
 - **Issue:** `f(1, **{})` passes a `{}` to a method without keywords.
-  **Resolution:** the library does not splat an empty Hash; the interpreter
-  is unchanged.
+  **Resolution:** fixed: an empty `**` passes nothing, as in Ruby.
 
 ## Outcome
 Both delivered with tests.

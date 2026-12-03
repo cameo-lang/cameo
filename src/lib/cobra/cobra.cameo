@@ -208,8 +208,6 @@ class Cobra
       flags = cmd.flags
       keywords = cmd.given.map { |flag| [flag.tr("-", "_").to_sym, flags[flag]] }.to_h
       keywords = keywords.slice(*spec.kw_names) unless open
-      # cameo passes an empty **keywords as one more argument, a {}.
-      return create(cmd).send(method, *cmd.args) if keywords.empty?
       create(cmd).send(method, *cmd.args, **keywords)
     end
   end
