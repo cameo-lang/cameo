@@ -33,7 +33,11 @@ type Interp struct {
 	// httpClient is the client the network libraries send their requests
 	// with (SetHTTPClient); nil leaves the program without one, and a
 	// request raises SocketError.
-	httpClient     *http.Client
+	httpClient *http.Client
+	// headerSecrets is what simple/http puts the host's secrets into a
+	// request's header with (SetHeaderSecrets); nil leaves a header as
+	// the script wrote it.
+	headerSecrets  func(host, value string) (string, error)
 	stdout, stderr io.Writer
 	outMu          *sync.Mutex
 	file           string
@@ -267,6 +271,17 @@ func (in *Interp) HTTPClient() *http.Client { return in.httpClient }
 // SetHTTPClient gives the program the client its network libraries send
 // with. Call it before Run.
 func (in *Interp) SetHTTPClient(c *http.Client) { in.httpClient = c }
+
+// HeaderSecrets is what the host replaces the names of its secrets with
+// in the value of a request's header, nil when the host gave none;
+// simple/http reads it from its Context.
+func (in *Interp) HeaderSecrets() func(host, value string) (string, error) { return in.headerSecrets }
+
+// SetHeaderSecrets gives the program what simple/http replaces the names
+// of the host's secrets with. Call it before Run.
+func (in *Interp) SetHeaderSecrets(interpolate func(host, value string) (string, error)) {
+	in.headerSecrets = interpolate
+}
 
 // Done is closed when the run is stopped, so that a request in flight is
 // cancelled with it.

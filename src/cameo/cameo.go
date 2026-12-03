@@ -181,6 +181,27 @@ func (p *Program) Terminal(e *readline.Editor) {
 // Net::HTTP does not follow them, whatever client.CheckRedirect says.
 func (p *Program) HTTPClient(client *http.Client) { p.in.SetHTTPClient(client) }
 
+// HeaderSecrets gives the program the secrets its simple/http requests
+// send, so that a script sends a key it does not hold. A script writes a
+// secret's name into the value of a header, as in
+// "Authorization" => "Bearer $$(token)". For each header whose value has
+// such a name, each request calls interpolate with the host of its URL,
+// in lower case and without a port, and the value, and sends what it
+// returns: the value with the secrets that are for that host in the place
+// of their names, and every other name as written. interpolate decides
+// which host a secret is for; its error is raised in the script as a
+// RuntimeError.
+//
+// A request over http is not asked for, unless it goes to the machine
+// itself: its header goes out as the script wrote it, as does every header
+// of a program without HeaderSecrets. A redirection is a request of its
+// own, asked for with its own host. Only a header's value is replaced:
+// not a URL, not a body, and not a header of Net::HTTP. Call it before the
+// program runs.
+func (p *Program) HeaderSecrets(interpolate func(host, value string) (string, error)) {
+	p.in.SetHeaderSecrets(interpolate)
+}
+
 // File is the script's path, as Load was given it.
 func (p *Program) File() string { return p.file }
 

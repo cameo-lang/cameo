@@ -26,7 +26,10 @@ p File.basename("/home/ada/notes.txt")      # a path is only a string
   `prog.HTTPClient(client)`: both are needed. Without the first, `Net` is
   not defined and the require raises `LoadError`. `AllowIO("simple/http")`
   allows only Simple::HTTP, the small JSON client, through the same
-  transport.
+  transport. `prog.HeaderSecrets(interpolate)` gives Simple::HTTP the
+  host's secrets: a `$$(name)` in a header's value is replaced by what
+  `interpolate(host, value)` returns for the host of the request's URL,
+  over https alone.
 - Anything else a script reaches, a database, a model, is a
   module of Go functions the host gives it (topic `embedding`). Such a
   function usually returns a promise: `page = await Web.fetch(url)`.

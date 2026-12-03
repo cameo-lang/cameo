@@ -16,6 +16,12 @@ Any other `require` raises `LoadError`, as do `require_relative` and
   url).checked_get("/path")` returns the content, JSON parsed, and raises
   for a status that is not 2xx; a Hash body goes as JSON. A host may
   allow it (`AllowIO("simple/http")`) without allowing `net/http`.
+  For an API key the host keeps, write the key's name into a header's
+  value, as `$$(name)`: `http.default_headers = {"Authorization" =>
+  "Bearer $$(github_token)"}`. The request sends the key in its place
+  when it goes over https to a host the key is for; the script holds
+  the name alone. Ask which names the host keeps; never write a key
+  into a script.
 - `net/http` is there only once required, and `require "net/http"`
   raises `LoadError` unless the host allows network I/O; a request also
   needs the HTTP client the host gives, and raises `SocketError` without

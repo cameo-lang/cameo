@@ -26,7 +26,9 @@ written in pure Go runs it, inside your Go program.
   `cameoio`: an interpreter without it has none. `net/http` is not there at
   all until a script requires it, and the require fails unless the program
   allows network I/O; its requests go through the HTTP client the program
-  gives it.
+  gives it. A script sends an API key it does not hold: it names the key in
+  a header of a `simple/http` request, and the program puts the key in for
+  the host it is for (`Program.HeaderSecrets`).
 - **Embedding in Go uses protobuf.** Add the interpreter package, optionally
   add `cameoio` and your own classes, and load scripts. Every instance is a
   protobuf message, so values cross between your Go program, the script and

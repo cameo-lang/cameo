@@ -180,7 +180,13 @@ those are bugs.
   left out. A 307 or 308 resends the request, and credentials go only to
   the origin a call started at. It sends through net/http's transport
   under a permission of its own: `AllowIO("simple/http")` allows any
-  request Simple::HTTP makes and keeps `net/http` closed.
+  request Simple::HTTP makes and keeps `net/http` closed. A script sends
+  a key it does not hold: it writes the name of a secret into a header's
+  value, as in `"Authorization" => "Bearer $$(token)"`, and the request
+  sends what the Go host puts in its place for the host of the request's
+  URL (`Program.HeaderSecrets`). The host is asked for a request over
+  https, or to the machine itself, and for each redirection with its own
+  host; any other request, and Net::HTTP, sends the header as written.
 - **Output**: `puts`, `print`, `p`, `pp`, `warn`.
 
 ## Different in cameo

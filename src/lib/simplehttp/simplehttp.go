@@ -10,10 +10,18 @@
 // keeps net/http closed, whose require still needs net/http allowed, and
 // with it the lower layer: proxies, TLS settings, bodies in pieces.
 // AllowIO("network") allows both.
+//
+// A script sends a key it does not hold: it writes the name of a secret
+// the Go host keeps into a header's value, as $$(name), and the request
+// sends what the host puts in its place for the host of the request's URL
+// (Program.HeaderSecrets).
 package simplehttp
 
 import (
 	_ "embed"
+	"net/netip"
+	neturl "net/url"
+	"strings"
 	"unicode/utf8"
 
 	nethttp "github.com/cameo-lang/cameo/src/lib/net/http"
@@ -31,6 +39,59 @@ var Source string
 const library = "simple/http"
 
 var transport = object.NewModule("SimpleHTTP")
+
+// secretsHost is what the interpreter gives a request: what the Go host
+// replaces the names of its secrets with in a header's value
+// (Program.HeaderSecrets), nil when it gave none. eval.Interp implements
+// it.
+type secretsHost interface {
+	HeaderSecrets() func(host, value string) (string, error)
+}
+
+// secretMark is how the name of a secret starts in a header's value:
+// $$(name). A value without it is not shown to the host.
+const secretMark = "$$("
+
+// withSecrets returns value, the value of the header name of a request to
+// rawURL, as it is sent: with the host's secrets in the place of their
+// names, when the value names one, the host keeps secrets, and the request
+// goes over https or to the machine itself. Any other value is sent as the
+// script wrote it, so that no secret goes out in clear text, and none to a
+// program that has none.
+func withSecrets(ctx object.Context, rawURL, name, value string) (string, error) {
+	if !strings.Contains(value, secretMark) {
+		return value, nil
+	}
+	h, ok := ctx.(secretsHost)
+	if !ok || h.HeaderSecrets() == nil {
+		return value, nil
+	}
+	u, err := neturl.Parse(rawURL)
+	if err != nil {
+		// The transport raises for the URL.
+		return value, nil
+	}
+	host := strings.ToLower(u.Hostname())
+	if u.Scheme != "https" && !(u.Scheme == "http" && isThisMachine(host)) {
+		return value, nil
+	}
+	sent, err := h.HeaderSecrets()(host, value)
+	if err != nil {
+		return "", ctx.Raise(object.RuntimeError, "simple/http: the secrets of the header %s: %v", name, err)
+	}
+	return sent, nil
+}
+
+// isThisMachine returns whether host names the machine the program runs
+// on: localhost or a loopback address, which a request reaches without
+// crossing a network.
+func isThisMachine(host string) bool {
+	if host == "localhost" {
+		return true
+	}
+	addr, err := netip.ParseAddr(host)
+	return err == nil && addr.IsLoopback()
+}
 
 // Install defines Cameo::SimpleHTTP, the transport simple_http.cameo sends
 // with. lib.Install calls it once.
@@ -54,6 +115,9 @@ func Install() {
 			for i, k := range m.Keys() {
 				v, err := ctx.ToS(m.Values()[i])
 				if err != nil {
+					return object.Value{}, err
+				}
+				if v, err = withSecrets(ctx, url, k.Str(), v); err != nil {
 					return object.Value{}, err
 				}
 				r.Headers = append(r.Headers, [2]string{k.Str(), v})
