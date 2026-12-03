@@ -95,6 +95,11 @@ those are bugs.
   `initialize_copy`, `method_missing` and `respond_to_missing?`, though
   `respond_to?` says true for those; in irb, Tab after a dot lists the
   same names.
+- **Asking what a method takes**: `Cameo::Reflect.on_method(klass, name)`,
+  in place of `instance_method`, returns a `MethodSpec` with `name`,
+  `owner`, `parameters` as `UnboundMethod#parameters`, `arg_names`,
+  `kw_names` and `defaults`. A default that reads a parameter is left
+  out, and a `MethodSpec` is not carried across a pause.
 - **Kernel's functions are private**, as in Ruby: `puts`, `p`, `print`,
   `require`, `raise`, `format`, `rand`, `loop`, `catch`, `exit`, the
   conversions `Integer()`, `Array()` and the rest are Kernel's, which

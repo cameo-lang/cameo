@@ -49,3 +49,24 @@ p fixed.name.value         # "ada"
 Inside `initialize`, set a field with `self.x = v`. Every object is a
 protobuf message: `cameo proto script.cameo` prints the `.proto` files of
 a script's classes.
+
+## Reading a method's parameters
+
+cameo has no method objects (`instance_method` is left out).
+`Cameo::Reflect.on_method(klass, name)` returns a `MethodSpec` of a method
+a script defined: `name`, `owner`, `parameters` as Ruby's
+`UnboundMethod#parameters` gives them, `arg_names`, `kw_names` and
+`defaults`, each default evaluated by the call. A default that reads a
+parameter is left out. A `MethodSpec` is not carried across a pause.
+
+```ruby
+class Items
+  def list(id, state: "open", full: false) = nil
+end
+
+spec = Cameo::Reflect.on_method(Items, :list)
+p spec.parameters   # [[:req, :id], [:key, :state], [:key, :full]]
+p spec.arg_names    # [:id]
+p spec.kw_names     # [:state, :full]
+p spec.defaults     # {state: "open", full: false}
+```
