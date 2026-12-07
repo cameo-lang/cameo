@@ -15,6 +15,20 @@ test_version_prints_the_version() {
   assert_match '^[0-9]+\.[0-9]+\.[0-9]+' "$out"
 }
 
+test_render_prints_what_a_template_renders_with_its_locals() {
+  local dir out status
+  dir=$(mktemp -d)
+  printf '<h1><%%= title %%></h1>\n<%% places.each do |p| -%%>\n<li><%%= p["name"] %%> <%%= p["n"] %%></li>\n<%% end -%%>\n' > "$dir/page.ecameo"
+  out=$("$CAMEO_BIN" render "$dir/page.ecameo" '{"title": "a<b", "places": [{"name": "<x>", "n": 2}]}')
+  assert_eq '<h1>a&lt;b</h1>
+<li>&lt;x&gt; 2</li>' "$out"
+  status=0
+  out=$("$CAMEO_BIN" render "$dir/page.ecameo" '[1]' 2>&1) || status=$?
+  assert_eq 2 "$status"
+  assert_contains "$out" "the locals are a JSON object"
+  rm -rf "$dir"
+}
+
 test_agent_docs_prints_the_overview_and_a_topic() {
   local out status
   out=$("$CAMEO_BIN" agent-docs)
