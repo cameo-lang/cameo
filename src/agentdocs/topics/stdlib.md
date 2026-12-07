@@ -3,7 +3,7 @@
 These are built in; `require` returns true and they follow Ruby 3.4.1:
 
 `abbrev`, `base64`, `benchmark`, `bigdecimal`, `cgi`, `csv`, `date`,
-`delegate`, `digest`, `forwardable`, `getoptlong`, `ipaddr`, `json`,
+`delegate`, `digest`, `erb`, `forwardable`, `getoptlong`, `ipaddr`, `json`,
 `logger`, `matrix`, `openssl` (digests and HMAC), `optparse`, `pathname`,
 `pp`, `prime`, `securerandom`, `set`, `shellwords`, `singleton`,
 `stringio`, `strscan`, `time`, `tsort`, `unicode_normalize`, `uri` and
@@ -33,6 +33,30 @@ Any other `require` raises `LoadError`, as do `require_relative` and
 
   Todo.run(["add", "milk", "--tag", "food"])   # milk ["food"] false
   ```
+- `erb` writes an HTML page from a template: `<%= value %>` escapes
+  value, `<% code %>` runs cameo, and only `HTML.safe(text)`, a
+  template's result or `HTML.json(data)` (for a `<script>`) is written
+  as it is. The caller takes its data apart and names what the template
+  reads: it sees those locals and nothing else of the script. Unlike
+  Ruby's ERB, `<%=` escapes, and an Array or a Hash in it raises
+  `TypeError`. Never build HTML by joining Strings.
+
+  ```ruby
+  require "erb"
+
+  input = {"title" => "Places", "places" => [{"name" => "<Café>"}]}
+  page = ERB.new(<<~HTML).result_with_hash(title: input["title"], places: input["places"])
+    <h1><%= title %></h1>
+    <% places.each do |p| -%>
+      <li><%= p["name"] %></li>
+    <% end -%>
+  HTML
+  puts page            # an HTML::SafeString; page.to_s is its text
+  ```
+
+  An `.ecameo` file is a template by itself: `cameo render page.ecameo
+  '{"title": "Places"}'` prints it, the JSON object's keys its locals,
+  and a host renders one with `cameo.LoadTemplateFromString`.
 - `net/http` is there only once required, and `require "net/http"`
   raises `LoadError` unless the host allows network I/O; a request also
   needs the HTTP client the host gives, and raises `SocketError` without
@@ -43,7 +67,7 @@ Any other `require` raises `LoadError`, as do `require_relative` and
   cannot be copied, passed to `async` or stored in a field.
 - Libraries whose work is the file system, processes, threads or
   metaprogramming (`fileutils`, `open3`, `socket`, `timeout`, `ostruct`,
-  `yaml`, `erb`, …) are left out.
+  `yaml`, …) are left out.
 
 The full table, with what is planned and why each library is in or out,
 is https://github.com/cameo-lang/cameo/blob/main/doc/stdlib.md.

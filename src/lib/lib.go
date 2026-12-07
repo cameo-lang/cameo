@@ -15,6 +15,7 @@ import (
 	"github.com/cameo-lang/cameo/src/lib/date"
 	"github.com/cameo-lang/cameo/src/lib/delegate"
 	"github.com/cameo-lang/cameo/src/lib/digest"
+	"github.com/cameo-lang/cameo/src/lib/erb"
 	"github.com/cameo-lang/cameo/src/lib/forwardable"
 	"github.com/cameo-lang/cameo/src/lib/getoptlong"
 	"github.com/cameo-lang/cameo/src/lib/io/fileio"
@@ -66,6 +67,8 @@ var Libraries = map[string][]string{
 	"digest/md5":      {"digest"},
 	"digest/sha1":     {"digest"},
 	"digest/sha2":     {"digest"},
+	"erb":             {"erb/util"},
+	"erb/util":        nil,
 	"forwardable":     nil,
 	"ipaddr":          nil,
 	"json":            nil,
@@ -159,6 +162,7 @@ func Install() {
 	date.Install()
 	delegate.Install()
 	digest.Install()
+	erb.Install()
 	forwardable.Install()
 	ipaddr.Install()
 	json.Install()
