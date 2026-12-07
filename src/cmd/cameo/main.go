@@ -148,7 +148,12 @@ flags:
 		if len(args) == 3 {
 			object = args[2]
 		}
-		return render(args[1], object, os.Stdout, os.Stderr)
+		locals, err := jsonLocals(object)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "cameo: %v\n", err)
+			return 2
+		}
+		return render(args[1], locals, os.Stdout, os.Stderr)
 	case len(args) == 2 && args[0] == "ir":
 		if err := irListing(args[1], os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, err)

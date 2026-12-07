@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -11,31 +12,12 @@ import (
 )
 
 // render prints what the template at path, an .ecameo file, renders with
-// the locals in object, a JSON object whose keys name them, and returns
-// the process exit status.
-func render(path, object string, stdout, stderr io.Writer) int {
+// locals, its variables by name, and returns the process exit status.
+func render(path string, locals map[string]any, stdout, stderr io.Writer) int {
 	src, err := os.ReadFile(path)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
-	}
-	locals := map[string]any{}
-	if object != "" {
-		dec := json.NewDecoder(bytes.NewReader([]byte(object)))
-		dec.UseNumber()
-		var v any
-		if err := dec.Decode(&v); err != nil {
-			fmt.Fprintf(stderr, "cameo: the locals are not JSON: %v\n", err)
-			return 2
-		}
-		m, ok := v.(map[string]any)
-		if !ok {
-			fmt.Fprintln(stderr, "cameo: the locals are a JSON object, whose keys name them")
-			return 2
-		}
-		for k, e := range m {
-			locals[k] = fromJSON(e)
-		}
 	}
 	prog, err := cameo.LoadTemplateFromString(path, string(src), locals, hostEnv(stdout, stderr))
 	if err != nil {
@@ -47,6 +29,29 @@ func render(path, object string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// jsonLocals returns object, a JSON object, as a template's locals: its
+// keys their names. "" is no locals.
+func jsonLocals(object string) (map[string]any, error) {
+	locals := map[string]any{}
+	if object == "" {
+		return locals, nil
+	}
+	dec := json.NewDecoder(bytes.NewReader([]byte(object)))
+	dec.UseNumber()
+	var v any
+	if err := dec.Decode(&v); err != nil {
+		return nil, fmt.Errorf("the locals are not JSON: %w", err)
+	}
+	m, ok := v.(map[string]any)
+	if !ok {
+		return nil, errors.New("the locals are a JSON object, whose keys name them")
+	}
+	for k, e := range m {
+		locals[k] = fromJSON(e)
+	}
+	return locals, nil
 }
 
 // fromJSON returns v, decoded with UseNumber, with each number an int64
