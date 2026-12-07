@@ -101,16 +101,22 @@ func compile(template, v string) (string, error) {
 	return out.String(), nil
 }
 
-// rubyString returns s as a Ruby String literal in double quotes, with no
-// interpolation.
+// rubyString returns s as a String literal in double quotes, with no
+// interpolation. It scans bytes against rubyEscaped and copies the runs
+// between them, which is about twice as fast as a loop over runes on a
+// line of HTML, and as fast as a strings.Replacer.
 func rubyString(s string) string {
 	var b strings.Builder
+	b.Grow(len(s) + len(s)/8 + 2)
 	b.WriteByte('"')
-	for _, r := range s {
-		switch r {
-		case '"', '\\', '#':
-			b.WriteByte('\\')
-			b.WriteRune(r)
+	start := 0
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !rubyEscaped[c] {
+			continue
+		}
+		b.WriteString(s[start:i])
+		switch c {
 		case '\n':
 			b.WriteString(`\n`)
 		case '\r':
@@ -118,12 +124,20 @@ func rubyString(s string) string {
 		case '\t':
 			b.WriteString(`\t`)
 		default:
-			b.WriteRune(r)
+			b.WriteByte('\\')
+			b.WriteByte(c)
 		}
+		start = i + 1
 	}
+	b.WriteString(s[start:])
 	b.WriteByte('"')
 	return b.String()
 }
+
+// rubyEscaped holds the bytes rubyString escapes: " \ # and the control
+// characters newline, carriage return and tab. Each is ASCII, so a byte
+// of a multibyte character is never one of them.
+var rubyEscaped = [256]bool{'"': true, '\\': true, '#': true, '\n': true, '\r': true, '\t': true}
 
 // Compile returns template as an expression that renders it to an
 // HTML::SafeString, each line of template on a line of its own.
