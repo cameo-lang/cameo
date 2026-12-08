@@ -61,15 +61,22 @@ func Text(name string) (string, error) {
 	return "", fmt.Errorf("no topic %q: the topics are %s", name, strings.Join(names, ", "))
 }
 
-// overview is the overview topic and the list of the others.
+// overview is the overview topic and the list of the others, with how the
+// cameo command prints one.
 func overview() string {
+	return Overview() + "\nAsk for one with `cameo agent-docs <topic>`.\n"
+}
+
+// Overview returns the overview topic followed by the list of the other
+// topics. Unlike Text(""), it does not say how to ask for a topic: a host
+// without the cameo command says that itself (package cameodocs).
+func Overview() string {
 	var b strings.Builder
 	b.WriteString(read("overview"))
 	b.WriteString("\n## Topics\n\n")
 	for _, t := range topics[1:] {
 		fmt.Fprintf(&b, "- `%s`: %s\n", t.Name, t.Summary)
 	}
-	b.WriteString("\nAsk for one with `cameo agent-docs <topic>`.\n")
 	return b.String()
 }
 
