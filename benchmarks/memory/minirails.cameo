@@ -1,0 +1,599 @@
+# Minirails in cameo: the part of the benchmark's framework that boot runs.
+# translate.rb puts this file in front of the translated app.
+#
+# The original keeps its state in objects it changes: a route set, a
+# translation store, chains of callbacks. Here each step returns its result,
+# and boot.cameo passes it to the next. What a class holds (its reflections,
+# validators, callbacks and scopes) is in class attributes, which its body
+# sets. Serving requests is left out, since boot serves none.
+
+module Minirails
+  VERSION = "1.0.0"
+
+  def self.deprecated(name)
+    warn "#{name} is deprecated"
+  end
+
+  # RackApp is what a middleware can wrap: the next middleware or the router.
+  class RackApp
+  end
+
+  class OrderedOptions
+    map :values, key: :string, value: :string
+  end
+
+  module Callbacks
+    class Callback
+      string :name, :kind, :filter
+      proc :block
+      proc :only_if, :unless_if
+    end
+  end
+
+  module Inflector
+    # rules returns the inflections that a list of declarations makes. Later
+    # rules come first.
+    def self.rules(declarations)
+      declarations.reduce({ plurals: [], singulars: [], uncountables: [], acronyms: {}, irregulars: {} }) do |all, (kind, a, b)|
+        case kind
+        when :plural then all.merge(plurals: [[a, b]] + all[:plurals])
+        when :singular then all.merge(singulars: [[a, b]] + all[:singulars])
+        when :irregular then irregular(all, a, b)
+        when :uncountable then all.merge(uncountables: all[:uncountables] + [a].flatten.map(&:downcase))
+        when :acronym then all.merge(acronyms: all[:acronyms].merge(a.downcase => a))
+        else raise ArgumentError, "unknown inflection #{kind}"
+        end
+      end
+    end
+
+    def self.irregular(all, singular, plural)
+      to_plural = [Regexp.new("(#{singular[0]})#{singular[1..]}$", Regexp::IGNORECASE), '\1' + plural[1..]]
+      to_singular = [Regexp.new("(#{plural[0]})#{plural[1..]}$", Regexp::IGNORECASE), '\1' + singular[1..]]
+      all.merge(irregulars: all[:irregulars].merge(singular => plural),
+                plurals: [to_plural] + all[:plurals],
+                singulars: [to_singular] + all[:singulars])
+    end
+
+    def self.apply(rules, word, list)
+      return word if word.empty? || rules[:uncountables].include?(word.downcase)
+      rule, replacement = list.find { |(r, _)| word.match?(r) }
+      rule ? word.sub(rule, replacement) : word
+    end
+
+    def self.pluralize(rules, word)
+      apply(rules, word, rules[:plurals])
+    end
+
+    def self.singularize(rules, word)
+      apply(rules, word, rules[:singulars])
+    end
+
+    def self.underscore(camel)
+      camel.gsub("::", "/")
+           .gsub(/([A-Z\d]+)([A-Z][a-z])/, '\1_\2')
+           .gsub(/([a-z\d])([A-Z])/, '\1_\2')
+           .tr("-", "_").downcase
+    end
+
+    def self.camelize(term)
+      term.split("/").map { |segment| segment.split("_").map(&:capitalize).join }.join("::")
+    end
+  end
+
+  module Mime
+    class Type
+      string :string, :symbol
+      list :synonyms, :extensions, of: :string
+
+      def self.register(string, symbol, synonyms = [], extensions = [])
+        new(string: string, symbol: symbol.to_s, synonyms: synonyms, extensions: extensions)
+      end
+    end
+  end
+
+  module Routing
+    class Node
+      string :type, :value
+    end
+
+    class Route
+      string :name, :verb, :path, :controller, :action
+      list :segment_keys, of: :string
+      list :ast, of: Node
+    end
+
+    class RouteSet < RackApp
+      list :routes, of: Route
+    end
+
+    # Mapper reads the routes file. Each of its methods returns the list of
+    # routes it declares, each a Route and the Regexp that matches its path,
+    # which a field cannot hold.
+    class Mapper
+      string :path_scope, :name_scope, :module_scope, default: ""
+      proc :singularize
+
+      def namespace(name)
+        inner = with(path_scope: "#{path_scope}/#{name}", name_scope: "#{name_scope}#{name}_", module_scope: "#{module_scope}#{name}/")
+        yield(inner).flatten(1)
+      end
+
+      def add(name, verb, path, controller, action)
+        keys = path.scan(/:(\w+)/).flatten
+        ast = path.split(/(\/|\.|\(|\)|:\w+|\*\w+)/).reject { |t| t.empty? || t == "/" }.map do |token|
+          case token
+          when /\A:/ then Node.new(type: "SYMBOL", value: token)
+          when /\A\*/ then Node.new(type: "STAR", value: token)
+          else Node.new(type: "LITERAL", value: token)
+          end
+        end
+        source = Regexp.escape(path.sub("(.:format)", "")).gsub(/:(\w+)/) { "([^/.?]+)" }
+        route = Route.new(name: name, verb: verb, path: path, controller: controller, action: action, segment_keys: keys, ast: ast)
+        [[route, Regexp.new("\\A#{source}(?:\\.([^/.?]+))?\\z")]]
+      end
+
+      def get(path, options)
+        controller, action = options[:to].split("#")
+        add("#{name_scope}#{options[:as]}", "GET", "#{path_scope}#{path}(.:format)", "#{module_scope}#{controller}", action)
+      end
+
+      def root(to)
+        get("/", { to: to, as: "root" })
+      end
+
+      def resources(name, options = {})
+        plural = name.to_s
+        singular = singularize.call(plural)
+        base = "#{path_scope}/#{plural}"
+        only = options[:only] || [:index, :new, :create, :show, :edit, :update, :destroy]
+        declared = [
+          [:index, "GET", base, plural],
+          [:create, "POST", base, nil],
+          [:new, "GET", "#{base}/new", "new_#{singular}"],
+          [:edit, "GET", "#{base}/:id/edit", "edit_#{singular}"],
+          [:show, "GET", "#{base}/:id", singular],
+          [:update, "PATCH", "#{base}/:id", nil],
+          [:update, "PUT", "#{base}/:id", nil],
+          [:destroy, "DELETE", "#{base}/:id", nil],
+        ].select { |(action, _, _, _)| only.include?(action) }.flat_map do |(action, verb, path, route_name)|
+          add(route_name && "#{name_scope}#{route_name}", verb, "#{path}(.:format)", "#{module_scope}#{plural}", action.to_s)
+        end
+        return declared unless block_given?
+        nested = with(path_scope: "#{base}/:#{singular}_id", name_scope: "#{name_scope}#{singular}_")
+        declared + yield(nested).flatten(1)
+      end
+    end
+  end
+
+  # YAML reads the subset of YAML that the locale files use, as the
+  # original's loader does. A parser method takes the lines from a position
+  # on and returns what it read and the position after it.
+  module YAML
+    class ParseError < StandardError
+    end
+
+    def self.parse(src, path = "(yaml)")
+      raw = src.split("\n", -1)
+      lines = raw.each_with_index.reject { |(l, _)| l.match?(/\A\s*(#.*)?\z/) || l.match?(/\A(---|\.\.\.)\s*\z/) }.map do |(l, i)|
+        stripped = l.lstrip
+        [l.size - stripped.size, stripped.rstrip, i]
+      end
+      return nil if lines.empty?
+      doc = { path: path, raw: raw, lines: lines }
+      value, pos = node(doc, 0, lines[0][0])
+      error(doc, lines[pos], "unexpected content") if pos < lines.size
+      value
+    end
+
+    def self.error(doc, line, message)
+      raise ParseError, "#{doc[:path]}:#{line ? line[2] + 1 : "EOF"}: #{message}"
+    end
+
+    def self.item?(line)
+      line[1] == "-" || line[1].start_with?("- ")
+    end
+
+    def self.node(doc, pos, indent)
+      item?(doc[:lines][pos]) ? sequence(doc, pos, indent) : mapping(doc, pos, indent)
+    end
+
+    def self.mapping(doc, pos, indent)
+      lines = doc[:lines]
+      result = {}
+      while (line = lines[pos]) && line[0] == indent && !item?(line)
+        key, rest = split_key(doc, line)
+        item, pos = value(doc, pos + 1, rest, indent, line)
+        result[key] = item
+      end
+      error(doc, line, "bad indentation") if line && line[0] > indent
+      [result, pos]
+    end
+
+    def self.sequence(doc, pos, indent)
+      lines = doc[:lines]
+      result = []
+      while (line = lines[pos]) && line[0] == indent && item?(line)
+        item, pos = value(doc, pos + 1, line[1][2..].to_s.strip, indent, line)
+        result += [item]
+      end
+      [result, pos]
+    end
+
+    # value returns what follows "key:" or "- ": a scalar on the line, a
+    # block scalar or a nested node.
+    def self.value(doc, pos, rest, indent, line)
+      if rest.empty?
+        following = doc[:lines][pos]
+        nested = following && (following[0] > indent || (following[0] == indent && item?(following) && !item?(line)))
+        nested ? node(doc, pos, following[0]) : [nil, pos]
+      elsif (m = rest.match(/\A([|>])([+-]?)\z/))
+        block_scalar(doc, pos, m[1], m[2], indent)
+      else
+        [scalar(doc, rest, line), pos]
+      end
+    end
+
+    def self.split_key(doc, line)
+      text = line[1]
+      if (m = text.match(/\A("(?:[^"\\]|\\.)*"|'(?:[^']|'')*')\s*:(?:\s+|\z)/))
+        return [quoted(doc, m[1], line), strip_comment(m.post_match).strip]
+      end
+      m = text.match(/\A([^#\s][^:]*?)\s*:(?:\s+|\z)/)
+      error(doc, line, "expected 'key: value'") unless m
+      key = plain(m[1])
+      [key.is_a?(Symbol) ? key.to_s : key, strip_comment(m.post_match).strip]
+    end
+
+    def self.strip_comment(text)
+      text.start_with?("\"", "'") ? text : text.sub(/\s+#.*\z/, "")
+    end
+
+    def self.block_scalar(doc, pos, style, chomp, indent)
+      body = doc[:lines][pos..].take_while { |l| l[0] > indent }
+      return ["", pos] if body.empty?
+      base = body.map(&:first).min
+      raw = doc[:raw][body.first[2]..body.last[2]].map { |l| l.strip.empty? ? "" : l[base..].rstrip }
+      text = if style == "|"
+        raw.join("\n")
+      else
+        raw.reduce("") do |s, l|
+          next s + "\n" if l.empty?
+          s.empty? || s.end_with?("\n") ? s + l : "#{s} #{l}"
+        end
+      end
+      [chomp == "-" ? text : text + "\n", pos + body.size]
+    end
+
+    def self.scalar(doc, text, line)
+      return quoted(doc, text, line) if text.start_with?("\"", "'")
+      return flow_sequence(doc, text, line) if text.start_with?("[")
+      if text.start_with?("{")
+        error(doc, line, "only empty flow mappings are supported") unless text.match?(/\A\{\s*\}\z/)
+        return {}
+      end
+      plain(strip_comment(text).strip)
+    end
+
+    def self.quoted(doc, text, line)
+      quote = text[0]
+      error(doc, line, "unterminated string") unless text.size >= 2 && text.end_with?(quote)
+      body = text[1..-2]
+      return body.gsub("''", "'") if quote == "'"
+      return body unless body.include?("\\")
+      body.gsub(/\\(u[0-9a-fA-F]{4}|.)/) do |escape|
+        case escape[1]
+        when "n" then "\n"
+        when "t" then "\t"
+        when "0" then "\0"
+        when "u" then [escape[2..].hex].pack("U")
+        else escape[1..]
+        end
+      end
+    end
+
+    def self.flow_sequence(doc, text, line)
+      m = text.match(/\A\[(.*)\]\z/)
+      error(doc, line, "unterminated flow sequence") unless m
+      m[1].scan(/\s*((?:"[^"]*"|'[^']*'|[^,"'])+)/).flatten.map { |item| scalar(doc, item.strip, line) }
+    end
+
+    # plain returns a plain scalar as YAML 1.1's core types.
+    def self.plain(text)
+      case text
+      when "", "~", /\A(null|Null|NULL)\z/ then nil
+      when /\A(yes|Yes|YES|true|True|TRUE|on|On|ON)\z/ then true
+      when /\A(no|No|NO|false|False|FALSE|off|Off|OFF)\z/ then false
+      when /\A[-+]?(0|[1-9][0-9_]*)\z/ then text.tr("_", "").to_i
+      when /\A[-+]?([0-9][0-9_]*)?\.[0-9]+([eE][-+][0-9]+)?\z/ then text.tr("_", "").to_f
+      when /\A:"(.*)"\z/, /\A:'(.*)'\z/ then text[2..-2].to_sym
+      when /\A:[^:\s]+\z/ then text[1..].to_sym
+      else text
+      end
+    end
+  end
+
+  module I18n
+    def self.symbolize(value)
+      case value
+      when Hash then value.to_h { |k, v| [k.to_sym, symbolize(v)] }
+      when Array then value.map { |v| symbolize(v) }
+      else value
+      end
+    end
+
+    def self.deep_merge(a, b)
+      a.merge(b) { |_, x, y| x.is_a?(Hash) && y.is_a?(Hash) ? deep_merge(x, y) : y }
+    end
+
+    # load_all returns the translations of every file, [path, tree] each: the
+    # tree of a Ruby file, and nil for a YAML file, which is read here.
+    def self.load_all(root, files)
+      files.reduce({}) do |all, (path, tree)|
+        data = tree || YAML.parse(File.read("#{root}/#{path}"), path)
+        raise "#{path}: expected a Hash of locales" unless data.is_a?(Hash)
+        deep_merge(all, symbolize(data))
+      end
+    end
+
+    def self.leaves(tree)
+      tree.values.sum { |v| v.is_a?(Hash) ? leaves(v) : 1 }
+    end
+  end
+
+  module Model
+    class Column
+      string :name, :sql_type, :type, :default, :comment
+      bool :null
+      int :limit, :precision, :scale
+    end
+
+    class Reflection
+      string :macro, :name, :active_record, :class_name, :foreign_key, :plural_name, :dependent
+      bool :optional
+    end
+
+    class Validator
+      string :kind
+      list :attributes, of: :string
+      map :options, key: :string, value: :int
+    end
+
+    class Relation
+      string :model
+      list :order_columns, of: :string
+      int :max
+
+      def order(*columns)
+        with(order_columns: order_columns + columns.map(&:to_s))
+      end
+
+      def limit(n)
+        with(max: n)
+      end
+    end
+
+    class Base
+      attribute :_callbacks, default: {}
+      attribute :_reflections, default: {}
+      attribute :_validators, default: []
+      attribute :defined_scopes, default: {}
+      attribute :enums, default: {}
+      attribute :table_name_prefix
+      attribute :abstract
+      map :attributes, key: :string, value: :string
+      bool :new_record
+
+      def self.set_callback(name, kind, *filters, &block)
+        added = filters.map { |f| Callbacks::Callback.new(name: name.to_s, kind: kind.to_s, filter: f.to_s) }
+        added += [Callbacks::Callback.new(name: name.to_s, kind: kind.to_s, block: block)] if block
+        self._callbacks = _callbacks.merge(name => (_callbacks[name] || []) + added)
+      end
+
+      def self.add_reflection(macro, name, options)
+        text = name.to_s
+        self._reflections = _reflections.merge(text => Reflection.new(
+          macro: macro.to_s, name: text, active_record: self.name, optional: options[:optional], dependent: options[:dependent]&.to_s,
+          class_name: Inflector.camelize(Inflector.singularize(INFLECTIONS, text)),
+          foreign_key: macro == :belongs_to ? "#{text}_id" : "#{Inflector.underscore(self.name)}_id",
+          plural_name: Inflector.pluralize(INFLECTIONS, text)))
+      end
+
+      def self.belongs_to(name, options = {})
+        add_reflection(:belongs_to, name, options)
+        validates(name, { presence: true }) unless options[:optional]
+      end
+
+      def self.has_many(name, options = {})
+        add_reflection(:has_many, name, options)
+        set_callback(:destroy, :before) { association(name).handle_dependency } if options[:dependent]
+      end
+
+      def self.has_one(name, options = {})
+        add_reflection(:has_one, name, options)
+      end
+
+      def self.validates(*args)
+        names = args[..-2]
+        added = args.last.map do |kind, options|
+          Validator.new(kind: kind.to_s, attributes: names.map(&:to_s), options: options.is_a?(Hash) ? options.transform_keys(&:to_s) : {})
+        end
+        self._validators = _validators + added
+        set_callback(:validation, :before) { names.each { |name| send(name) } }
+      end
+
+      def self.before_save(*names, &block)
+        set_callback(:save, :before, *names, &block)
+      end
+
+      def self.after_save(*names, &block)
+        set_callback(:save, :after, *names, &block)
+      end
+
+      def self.before_create(*names, &block)
+        set_callback(:create, :before, *names, &block)
+      end
+
+      def self.after_create(*names, &block)
+        set_callback(:create, :after, *names, &block)
+      end
+
+      def self.after_commit(*names, &block)
+        set_callback(:commit, :after, *names, &block)
+      end
+
+      def self.before_destroy(*names, &block)
+        set_callback(:destroy, :before, *names, &block)
+      end
+
+      def self.scope(name, body)
+        self.defined_scopes = defined_scopes.merge(name => body)
+      end
+
+      # define_enum is the original's enum, which is a field declaration in
+      # cameo.
+      def self.define_enum(name, values)
+        mapping = values.each_with_index.to_h { |v, i| [v.to_s, i] }
+        self.enums = enums.merge(name => mapping)
+        values.each { |v| scope(v, lambda { where(name => mapping[v.to_s]) }) }
+      end
+
+      def self.where(_conditions = {})
+        Relation.new(model: name)
+      end
+
+      def self.order(*columns)
+        where.order(*columns)
+      end
+
+      def _read_attribute(name)
+        attributes[name]
+      end
+
+      def query_attribute(name)
+        !!attributes[name]
+      end
+
+      def attribute_changed?(_name)
+        false
+      end
+
+      def attribute_was(name)
+        attributes[name]
+      end
+    end
+  end
+
+  # Schema returns what the schema file declares: a table is its name, its
+  # columns and its indexes.
+  module Schema
+    class TableDefinition
+      def column(name, type, options)
+        sql = type == "string" ? "character varying(#{options[:limit] || 255})" : type
+        default = options[:default]
+        Model::Column.new(name: name, sql_type: sql, type: sql.sub(/\(.*\)/, ""), default: default.nil? ? nil : default.to_s,
+                          null: options.key?(:null) ? options[:null] : true, limit: options[:limit])
+      end
+
+      def string(name, options = {})
+        column(name, "string", options)
+      end
+
+      def integer(name, options = {})
+        column(name, "integer", options)
+      end
+
+      def boolean(name, options = {})
+        column(name, "boolean", options)
+      end
+
+      def datetime(name, options = {})
+        column(name, "datetime", options)
+      end
+
+      def text(name, options = {})
+        column(name, "text", options)
+      end
+
+      def bigint(name, options = {})
+        column(name, "bigint", options)
+      end
+
+      def decimal(name, options = {})
+        column(name, "decimal", options)
+      end
+
+      def jsonb(name, options = {})
+        column(name, "jsonb", options)
+      end
+
+      def references(name, options = {})
+        column(name, "references", options)
+      end
+
+      def index(columns, options = {})
+        { columns: columns, options: options }
+      end
+    end
+
+    def self.create_table(name, _options = {})
+      table = TableDefinition.new
+      indexes, columns = ([table.column("id", "bigint", { null: false })] + yield(table)).partition { |c| c.is_a?(Hash) }
+      { name: name, columns: columns, columns_hash: columns.to_h { |c| [c.name, c] }, primary_key: "id", indexes: indexes }
+    end
+  end
+
+  module Controller
+    class Base
+      attribute :_callbacks, default: []
+      attribute :rescue_handlers, default: []
+      attribute :_layout
+      string :action_name, :response_body
+      int :status
+      map :params, key: :string, value: :string
+      map :session, key: :string, value: :string
+
+      def self.add_callbacks(kind, args)
+        options = args.last.is_a?(Hash) ? args.last : {}
+        names = args.reject { |a| a.is_a?(Hash) }
+        only = options[:only]
+        except = options[:except]
+        self._callbacks = _callbacks + names.map do |name|
+          Callbacks::Callback.new(name: "process_action", kind: kind.to_s, filter: name.to_s,
+                                  only_if: only && proc { only.include?(action_name.to_sym) },
+                                  unless_if: except && proc { except.include?(action_name.to_sym) })
+        end
+      end
+
+      def self.before_action(*args)
+        add_callbacks(:before, args)
+      end
+
+      def self.after_action(*args)
+        add_callbacks(:after, args)
+      end
+
+      def self.rescue_from(error, options)
+        self.rescue_handlers = rescue_handlers + [[error.name, options[:with]]]
+      end
+
+      def self.layout(name)
+        self._layout = name
+      end
+
+      def controller_name
+        Inflector.underscore(self.class.name.delete_suffix("Controller"))
+      end
+    end
+  end
+
+  # A Railtie holds the settings and the initializers of its gem. An
+  # initializer takes the application's settings and returns them changed.
+  class Railtie
+    attribute :config, default: {}
+    attribute :initializers, default: []
+
+    def self.initializer(name, &block)
+      self.initializers = initializers + [[name, block]]
+    end
+  end
+end

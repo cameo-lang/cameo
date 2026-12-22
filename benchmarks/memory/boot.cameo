@@ -1,0 +1,23 @@
+# Boots the translated app, from what the lines above it declare: config,
+# middleware, routes, locales and the constants. ARGV is the directory of the
+# original's generated app, for the YAML files.
+
+# The initializers of the railties, in the order of their gems.
+runs = RAILTIES.flat_map(&:initializers)
+
+APPLICATION = {
+  config: runs.reduce(config) { |settings, (_, block)| block.call(settings) },
+  initializers: runs.map(&:first),
+  routes: routes,
+  named_routes: routes.map(&:first).select(&:name).reverse.to_h { |route| [route.name, route] },
+  middlewares: middleware,
+  app: middleware.reverse.reduce(Minirails::Routing::RouteSet.new(routes: routes.map(&:first))) { |app, (klass, *args)| klass.new(app, *args) },
+  load_path: locales.map(&:first),
+  translations: Minirails::I18n.load_all(ARGV[0], locales),
+}
+
+# The counts the original prints: the same boot has the same counts.
+puts "routes=#{APPLICATION[:routes].size} initializers=#{APPLICATION[:initializers].size} " \
+     "app_constants=#{AUTOLOADERS.size} tables=#{TABLES.size} locale_files=#{APPLICATION[:load_path].size} " \
+     "i18n_leaves=#{APPLICATION[:translations].values.sum { |t| Minirails::I18n.leaves(t) }} " \
+     "middlewares=#{APPLICATION[:middlewares].size}"
