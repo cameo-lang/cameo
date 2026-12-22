@@ -243,7 +243,7 @@ have the detail.
 | `src/` | all Go code: `syntax` the front end, `ir` the instructions a script compiles to, `eval` the evaluator and the async scheduler, `object` the value model, `str` what the bytes of a string are (encodings, the scan, the index of characters), `stdlib` the core classes, `lib` the libraries a script requires, `protogen` the descriptors and `.proto` text, `cameo` the host API, `cmd/cameo` the binary |
 | `examples/` | the specification: each `<name>.cameo` has the output it must print in `<name>.expected`, and `go test` holds it to that; the directories are Go programs that embed cameo |
 | `tests/`, `tests/integration/` | Go tests against the packages, and shell tests that drive the built binary |
-| `benchmarks/` | CRuby's benchmark suite sorted by what cameo runs, and the comparisons with other Rubies |
+| `benchmarks/` | CRuby's benchmark suite sorted by what cameo runs, the comparisons with other Rubies, and the memory of a booted Rails-like app |
 | `specs/`, [COMPATIBILITY.md](COMPATIBILITY.md) | ruby/spec sorted by what cameo's checker accepts, the harness that runs it, and what of it cameo passes |
 | `doc/gh_pages/` | the site, deployed by the Pages workflow on every change; `go test ./tests` runs its samples |
 | `doc/design/` | the design: the language, the IR, exceptions, pause and resume |
